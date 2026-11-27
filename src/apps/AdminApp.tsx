@@ -1,0 +1,80 @@
+import { useEffect, useState } from 'react';
+import { AdminDashboard } from '../components/admin/AdminDashboard';
+import {
+  DEFAULT_AROMAS,
+  DEFAULT_BODY_CARE,
+  DEFAULT_BOTTLES,
+  DEFAULT_PROMO_CODES,
+  DEFAULT_STORE_CONFIG,
+} from '../data/defaults';
+import {
+  subscribeAromas,
+  subscribeBodyCare,
+  subscribeBottles,
+  subscribePromoCodes,
+  subscribeStoreConfig,
+} from '../lib/storeService';
+import type {
+  Aroma,
+  BodyCareProduct,
+  BottleModel,
+  PromoCode,
+  StoreConfig,
+} from '../types';
+
+interface AdminAppProps {
+  onNavigateStore: () => void;
+}
+
+export default function AdminApp({ onNavigateStore }: AdminAppProps) {
+  const [config, setConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
+  const [configExistsInDb, setConfigExistsInDb] = useState(false);
+  const [aromas, setAromas] = useState<Aroma[]>(DEFAULT_AROMAS);
+  const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
+  const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
+  const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unsubs = [
+      subscribeStoreConfig((c, exists) => {
+        setConfig(c);
+        setConfigExistsInDb(exists);
+      }),
+      subscribeAromas((list) => setAromas(list)),
+      subscribeBottles((list) => setBottles(list)),
+      subscribeBodyCare((list) => setBodyCare(list)),
+      subscribePromoCodes((list) => setPromoCodes(list)),
+    ];
+    return () => unsubs.forEach((u) => u());
+  }, []);
+
+  const notify = (message: string) => {
+    setToast(message);
+    window.clearTimeout((window as unknown as { __aionAdminToast?: number }).__aionAdminToast);
+    (window as unknown as { __aionAdminToast?: number }).__aionAdminToast = window.setTimeout(
+      () => setToast(null),
+      2800
+    );
+  };
+
+  return (
+    <>
+      <AdminDashboard
+        config={config}
+        configExistsInDb={configExistsInDb}
+        aromas={aromas}
+        bottles={bottles}
+        bodyCare={bodyCare}
+        promoCodes={promoCodes}
+        onBackToStore={onNavigateStore}
+        onNotify={notify}
+      />
+      {toast && (
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-[#111111] text-white text-xs px-5 py-3 rounded-full shadow-xl whitespace-nowrap">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}

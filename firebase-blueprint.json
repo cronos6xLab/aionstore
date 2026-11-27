@@ -1,0 +1,387 @@
+{
+  "entities": {
+    "StoreConfig": {
+      "title": "StoreConfig",
+      "description": "Global storefront configuration including pricing matrix, packages, shipping thresholds, WhatsApp number, and copy.",
+      "type": "object",
+      "properties": {
+        "whatsappNumber": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 20,
+          "pattern": "^[0-9]{8,20}$"
+        },
+        "heroTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "heroSubtitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "heroImage": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "ratingText": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "freeShippingThreshold": {
+          "type": "number"
+        },
+        "shippingCost": {
+          "type": "number"
+        },
+        "feromonasRate": {
+          "type": "number"
+        },
+        "announcements": {
+          "type": "array"
+        },
+        "concPrices": {
+          "type": "object"
+        },
+        "packages": {
+          "type": "object"
+        },
+        "legalNotice": {
+          "type": "string",
+          "maxLength": 1200
+        },
+        "availabilityNotice": {
+          "type": "string",
+          "maxLength": 800
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "whatsappNumber",
+        "heroTitle",
+        "heroSubtitle",
+        "freeShippingThreshold",
+        "shippingCost",
+        "feromonasRate",
+        "concPrices",
+        "packages",
+        "updatedAt"
+      ]
+    },
+    "Aroma": {
+      "title": "Aroma",
+      "description": "Fragrance aroma entry in the catalog with code, designer brand, olfactory family, energetic notes, and availability.",
+      "type": "object",
+      "properties": {
+        "codigo": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "nombre": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "brand": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "familia": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "caracter_energetico": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "available": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "codigo",
+        "nombre",
+        "brand",
+        "familia",
+        "available",
+        "updatedAt"
+      ]
+    },
+    "BottleModel": {
+      "title": "BottleModel",
+      "description": "Perfume bottle presentation model for 30ml or 100ml with extra cost and studio image.",
+      "type": "object",
+      "properties": {
+        "size": {
+          "type": "string",
+          "enum": ["30ml", "100ml"]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "extra": {
+          "type": "number"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "size",
+        "name",
+        "extra",
+        "image",
+        "active",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "BodyCareProduct": {
+      "title": "BodyCareProduct",
+      "description": "Organic body care product customizable with any catalog aroma.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "price": {
+          "type": "number"
+        },
+        "image": {
+          "type": "string",
+          "maxLength": 200000
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "sortOrder": {
+          "type": "number"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "price",
+        "image",
+        "active",
+        "sortOrder",
+        "updatedAt"
+      ]
+    },
+    "PromoCode": {
+      "title": "PromoCode",
+      "description": "Discount coupon code applicable to customer orders.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[A-Z0-9_-]+$"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["percent", "fixed"]
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "code",
+        "discount",
+        "type",
+        "description",
+        "active",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order recorded on checkout containing customer PII (admin-readable only), line items, totals, and fulfillment status.",
+      "type": "object",
+      "properties": {
+        "folio": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9-]+$"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 30
+        },
+        "customerAddress": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "customerNotes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "items": {
+          "type": "array"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "couponCode": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "shippingCost": {
+          "type": "number"
+        },
+        "freeShipping": {
+          "type": "boolean"
+        },
+        "total": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pendiente", "nuevo", "confirmado", "preparando", "enviado", "entregado", "cancelado"]
+        },
+        "adminNotes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "folio",
+        "customerName",
+        "customerPhone",
+        "customerAddress",
+        "customerNotes",
+        "items",
+        "subtotal",
+        "discount",
+        "couponCode",
+        "shippingCost",
+        "freeShipping",
+        "total",
+        "status",
+        "adminNotes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator registry entry.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/storeConfig/{configId}": {
+      "schema": { "$ref": "#/entities/StoreConfig" },
+      "description": "Global Aion Perfumes storefront settings (main document)."
+    },
+    "/aromas/{aromaId}": {
+      "schema": { "$ref": "#/entities/Aroma" },
+      "description": "Publicly browsable fragrance aroma catalog managed by admins."
+    },
+    "/bottles/{bottleId}": {
+      "schema": { "$ref": "#/entities/BottleModel" },
+      "description": "Publicly browsable perfume bottle models (30ml & 100ml) managed by admins."
+    },
+    "/bodyCare/{productId}": {
+      "schema": { "$ref": "#/entities/BodyCareProduct" },
+      "description": "Publicly browsable organic body care catalog managed by admins."
+    },
+    "/promoCodes/{codeId}": {
+      "schema": { "$ref": "#/entities/PromoCode" },
+      "description": "Discount codes verifiable during checkout and managed by admins."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing PII; public create-only with strict validation, admin-only read/list/update/delete."
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin accounts for RBAC verification."
+    }
+  }
+}

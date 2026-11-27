@@ -1,0 +1,8 @@
+{
+  "name": "Aion Perfumes",
+  "description": "Tienda boutique de perfumería concentrada y cuidado corporal con configurador ágil de pedidos en 3 pasos y panel administrativo centralizado en la nube.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

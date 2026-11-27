@@ -1,0 +1,370 @@
+import type {
+  Aroma,
+  BottleModel,
+  BottleSize,
+  CartItem,
+  ConcentrationKey,
+  CustomerCheckoutInput,
+  Order,
+  PromoAromaSelection,
+  PromoCode,
+  StoreConfig,
+} from '../types';
+
+export function formatMXN(amount: number): string {
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(amount) ? amount : 0);
+}
+
+export function getUnitBasePrice(
+  config: StoreConfig,
+  size: BottleSize,
+  conc: ConcentrationKey,
+  bottle?: BottleModel
+): number {
+  const baseConc = config.concPrices?.[size]?.[conc] ?? 0;
+  const extra = bottle?.extra ?? 0;
+  return baseConc + extra;
+}
+
+export function calculatePackageTotal(
+  basePrice: number,
+  payFor: number,
+  feromonasRate: number,
+  selections: PromoAromaSelection[]
+): number {
+  const feromonasCount = selections.reduce(
+    (sum, item) => sum + (item.withFeromonas ? item.quantity : 0),
+    0
+  );
+  const paidFeromonas = Math.min(feromonasCount, payFor);
+  return basePrice * payFor + paidFeromonas * basePrice * feromonasRate;
+}
+
+export function calculateDiscount(subtotal: number, coupon: PromoCode | null): number {
+  if (!coupon || !coupon.active || subtotal <= 0) return 0;
+  if (coupon.type === 'percent') {
+    return Math.min(subtotal, subtotal * (coupon.discount / 100));
+  }
+  return Math.min(subtotal, coupon.discount);
+}
+
+export function calculateCartTotals(
+  items: CartItem[],
+  coupon: PromoCode | null,
+  config: StoreConfig
+) {
+  const subtotal = items.reduce((sum, item) => sum + item.total, 0);
+  const discount = calculateDiscount(subtotal, coupon);
+  const subtotalAfterDiscount = Math.max(0, subtotal - discount);
+  const hasFreeShippingPromo = items.some(
+    (item) =>
+      item.type === 'promo' &&
+      (config.packages?.[item.volume]?.freeShipping ?? true)
+  );
+  const freeShipping =
+    items.length > 0 &&
+    (subtotalAfterDiscount >= config.freeShippingThreshold || hasFreeShippingPromo);
+  const shippingCost = items.length === 0 || freeShipping ? 0 : config.shippingCost;
+  const total = subtotalAfterDiscount + shippingCost;
+  const missingForFreeShipping = Math.max(
+    0,
+    config.freeShippingThreshold - subtotalAfterDiscount
+  );
+  const freeShippingProgress =
+    config.freeShippingThreshold > 0
+      ? Math.min(100, (subtotalAfterDiscount / config.freeShippingThreshold) * 100)
+      : 100;
+
+  return {
+    subtotal,
+    discount,
+    subtotalAfterDiscount,
+    freeShipping,
+    shippingCost,
+    total,
+    missingForFreeShipping,
+    freeShippingProgress,
+  };
+}
+
+export function generateOrderFolio(): string {
+  const now = new Date();
+  const yy = String(now.getFullYear()).slice(-2);
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  const dd = String(now.getDate()).padStart(2, '0');
+  const rand = Math.floor(1000 + Math.random() * 9000);
+  return `AION-${yy}${mm}${dd}-${rand}`;
+}
+
+export function buildWhatsAppOrderMessage(
+  folio: string,
+  customer: CustomerCheckoutInput,
+  items: CartItem[],
+  totals: {
+    subtotal: number;
+    discount: number;
+    shippingCost: number;
+    freeShipping: boolean;
+    total: number;
+  },
+  couponCode: string
+): string {
+  const now = new Date();
+  const fecha = now.toLocaleDateString('es-MX', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+  const hora = now.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+
+  let msg = `*NUEVO PEDIDO — Aion Perfumes*\n`;
+  msg += `Folio: *${folio}*\n`;
+  msg += `Fecha: ${fecha} · ${hora}\n`;
+  msg += `Cliente: ${customer.customerName}\n`;
+  msg += `Teléfono: ${customer.customerPhone}\n`;
+  if (customer.customerAddress.trim()) {
+    msg += `Entrega: ${customer.customerAddress.trim()}\n`;
+  }
+  if (customer.customerNotes.trim()) {
+    msg += `Notas: ${customer.customerNotes.trim()}\n`;
+  }
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n\n`;
+
+  items.forEach((item, index) => {
+    if (item.type === 'individual') {
+      msg += `*${index + 1}. [${item.aromaCodigo}] ${item.aromaNombre}*\n`;
+      msg += `   ${item.modelName} · ${item.concentrationLabel}`;
+      if (item.withFeromonas) msg += ` · +Feromonas`;
+      msg += ` ×${item.quantity}\n`;
+      msg += `   ${formatMXN(item.total)} MXN\n\n`;
+    } else if (item.type === 'promo') {
+      msg += `*${index + 1}. PAQUETE ${item.required}×${item.payFor} (${item.volume})*\n`;
+      msg += `   Frasco: ${item.modelName} · ${item.concentrationLabel}\n`;
+      item.aromas.forEach((a) => {
+        msg += `   • ${a.codigo} ${a.nombre} ×${a.quantity}${a.withFeromonas ? ' (+Feromonas)' : ''}\n`;
+      });
+      msg += `   Total paquete: ${formatMXN(item.total)} MXN\n\n`;
+    } else if (item.type === 'bodycare') {
+      msg += `*${index + 1}. ${item.productName}*\n`;
+      msg += `   Aroma: [${item.aromaCodigo}] ${item.aromaNombre} ×${item.quantity}\n`;
+      msg += `   ${formatMXN(item.total)} MXN\n\n`;
+    }
+  });
+
+  msg += `━━━━━━━━━━━━━━━━━━━━━\n`;
+  if (couponCode && totals.discount > 0) {
+    msg += `Cupón ${couponCode}: -${formatMXN(totals.discount)}\n`;
+  }
+  msg += `Envío: ${totals.freeShipping ? '*GRATIS*' : formatMXN(totals.shippingCost)}\n`;
+  msg += `*TOTAL: ${formatMXN(totals.total)} MXN*\n`;
+  return msg;
+}
+
+export function buildWhatsAppUrl(phoneNumber: string, message: string): string {
+  const cleanNumber = phoneNumber.replace(/[^0-9]/g, '');
+  return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`;
+}
+
+export function buildCustomerFollowUpUrl(order: Order): string {
+  const cleanPhone = order.customerPhone.replace(/[^0-9]/g, '');
+  const fullPhone = cleanPhone.length === 10 ? `52${cleanPhone}` : cleanPhone;
+  const statusLabels: Record<Order['status'], string> = {
+    pendiente: 'pendiente',
+    nuevo: 'pendiente',
+    confirmado: 'confirmado',
+    preparando: 'en preparación',
+    enviado: 'enviado',
+    entregado: 'entregado',
+    cancelado: 'cancelado',
+  };
+  const text = `Hola ${order.customerName}, te escribimos de Aion Perfumes respecto a tu pedido *${order.folio}* (Estado: ${statusLabels[order.status]} · Total: ${formatMXN(order.total)}).`;
+  return `https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`;
+}
+
+export function exportOrdersToCsv(orders: Order[]): string {
+  const escape = (val: unknown) => {
+    const str = String(val ?? '');
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const header =
+    'folio,fecha,cliente,telefono,direccion,articulos,cupon,subtotal,descuento,envio,total,estado,notas_admin';
+  const rows = orders.map((o) => {
+    let dateStr = '';
+    if (o.createdAt instanceof Date) {
+      dateStr = o.createdAt.toISOString();
+    } else if (o.createdAt && typeof o.createdAt === 'object' && 'seconds' in o.createdAt) {
+      dateStr = new Date(o.createdAt.seconds * 1000).toISOString();
+    }
+    const itemsSummary = (o.items || [])
+      .map((item) => {
+        if (item.type === 'individual') {
+          return `[${item.aromaCodigo}] ${item.aromaNombre} (${item.modelName} ${item.concentrationLabel}) x${item.quantity}`;
+        }
+        if (item.type === 'promo') {
+          return `Paquete ${item.required}x${item.payFor} ${item.volume} (${item.aromas.map((a) => `${a.codigo}x${a.quantity}`).join(' ')})`;
+        }
+        return `${item.productName} [${item.aromaCodigo}] x${item.quantity}`;
+      })
+      .join(' | ');
+    return [
+      escape(o.folio),
+      escape(dateStr),
+      escape(o.customerName),
+      escape(o.customerPhone),
+      escape(o.customerAddress),
+      escape(itemsSummary),
+      escape(o.couponCode),
+      escape(o.subtotal.toFixed(2)),
+      escape(o.discount.toFixed(2)),
+      escape(o.shippingCost.toFixed(2)),
+      escape(o.total.toFixed(2)),
+      escape(o.status),
+      escape(o.adminNotes),
+    ].join(',');
+  });
+  return [header, ...rows].join('\n');
+}
+
+export function sanitizeDocId(raw: string): string {
+  const cleaned = raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '_')
+    .slice(0, 80);
+  return cleaned || `ID_${Date.now()}`;
+}
+
+export function parseAromasCsv(
+  csvText: string
+): Array<Omit<Aroma, 'id' | 'updatedAt'>> {
+  const lines = csvText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  if (lines.length === 0) return [];
+
+  const splitCsvLine = (line: string): string[] => {
+    const result: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i += 1) {
+      const char = line[i];
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = !inQuotes;
+        }
+      } else if ((char === ',' || char === ';') && !inQuotes) {
+        result.push(current.trim());
+        current = '';
+      } else {
+        current += char;
+      }
+    }
+    result.push(current.trim());
+    return result;
+  };
+
+  const firstCols = splitCsvLine(lines[0]).map((c) => c.toLowerCase());
+  const hasHeader =
+    firstCols.some((c) => c.includes('codigo') || c.includes('código')) &&
+    firstCols.some((c) => c.includes('nombre'));
+
+  const startIdx = hasHeader ? 1 : 0;
+  const parsed: Array<Omit<Aroma, 'id' | 'updatedAt'>> = [];
+
+  for (let i = startIdx; i < lines.length; i += 1) {
+    const cols = splitCsvLine(lines[i]);
+    const codigo = (cols[0] || '').trim().toUpperCase().slice(0, 40);
+    const nombre = (cols[1] || '').trim().slice(0, 160);
+    const brand = (cols[2] || 'AION').trim().slice(0, 100);
+    const familia = (cols[3] || 'Oriental').trim().slice(0, 80);
+    const caracter = (cols[4] || '').trim().slice(0, 240);
+    const availRaw = (cols[5] || 'true').trim().toLowerCase();
+    const available = !['false', '0', 'no', 'agotado'].includes(availRaw);
+
+    if (codigo && nombre) {
+      parsed.push({
+        codigo,
+        nombre,
+        brand,
+        familia,
+        caracter_energetico: caracter,
+        available,
+      });
+    }
+  }
+  return parsed;
+}
+
+export function exportAromasToCsv(aromas: Aroma[]): string {
+  const escape = (val: string) => {
+    const str = String(val ?? '');
+    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  };
+  const header = 'codigo,nombre,brand,familia,caracter_energetico,available';
+  const rows = aromas.map((a) =>
+    [
+      escape(a.codigo),
+      escape(a.nombre),
+      escape(a.brand),
+      escape(a.familia),
+      escape(a.caracter_energetico || ''),
+      a.available ? 'true' : 'false',
+    ].join(',')
+  );
+  return [header, ...rows].join('\n');
+}
+
+export async function compressImageFileToDataUrl(
+  file: File,
+  maxDimension = 600,
+  quality = 0.78
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo de imagen.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagen no válido.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+        const width = Math.max(1, Math.round(img.width * scale));
+        const height = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('No se pudo procesar la imagen.'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL('image/jpeg', quality);
+        if (dataUrl.length > 190000) {
+          resolve(canvas.toDataURL('image/jpeg', 0.55));
+        } else {
+          resolve(dataUrl);
+        }
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}

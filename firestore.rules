@@ -1,0 +1,251 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'cronos6xlab@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidStoreConfig(data) {
+      return data.keys().hasAll([
+          'whatsappNumber', 'heroTitle', 'heroSubtitle', 'heroImage', 'ratingText',
+          'freeShippingThreshold', 'shippingCost', 'feromonasRate', 'announcements',
+          'concPrices', 'packages', 'legalNotice', 'availabilityNotice', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'whatsappNumber', 'heroTitle', 'heroSubtitle', 'heroImage', 'ratingText',
+          'freeShippingThreshold', 'shippingCost', 'feromonasRate', 'announcements',
+          'concPrices', 'packages', 'legalNotice', 'availabilityNotice', 'updatedAt'
+        ])
+        && data.whatsappNumber is string && data.whatsappNumber.size() >= 8 && data.whatsappNumber.size() <= 20 && data.whatsappNumber.matches('^[0-9]{8,20}$')
+        && data.heroTitle is string && data.heroTitle.size() >= 1 && data.heroTitle.size() <= 100
+        && data.heroSubtitle is string && data.heroSubtitle.size() >= 1 && data.heroSubtitle.size() <= 120
+        && data.heroImage is string && data.heroImage.size() <= 200000
+        && data.ratingText is string && data.ratingText.size() <= 60
+        && data.freeShippingThreshold is number && data.freeShippingThreshold >= 0 && data.freeShippingThreshold <= 100000
+        && data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 10000
+        && data.feromonasRate is number && data.feromonasRate >= 0 && data.feromonasRate <= 1
+        && data.announcements is list && data.announcements.size() <= 10
+        && (data.announcements.size() == 0 || (data.announcements[0] is string && data.announcements[0].size() <= 160))
+        && data.concPrices is map
+        && data.packages is map
+        && data.legalNotice is string && data.legalNotice.size() <= 1200
+        && data.availabilityNotice is string && data.availabilityNotice.size() <= 800
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAroma(data) {
+      return data.keys().hasAll(['codigo', 'nombre', 'brand', 'familia', 'caracter_energetico', 'available', 'updatedAt'])
+        && data.keys().hasOnly(['codigo', 'nombre', 'brand', 'familia', 'caracter_energetico', 'available', 'updatedAt'])
+        && data.codigo is string && data.codigo.size() >= 1 && data.codigo.size() <= 40
+        && data.nombre is string && data.nombre.size() >= 1 && data.nombre.size() <= 160
+        && data.brand is string && data.brand.size() >= 1 && data.brand.size() <= 100
+        && data.familia is string && data.familia.size() >= 1 && data.familia.size() <= 80
+        && data.caracter_energetico is string && data.caracter_energetico.size() <= 240
+        && data.available is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBottle(data) {
+      return data.keys().hasAll(['size', 'name', 'extra', 'image', 'active', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['size', 'name', 'extra', 'image', 'active', 'sortOrder', 'updatedAt'])
+        && (data.size == '30ml' || data.size == '100ml')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.extra is number && data.extra >= 0 && data.extra <= 50000
+        && data.image is string && data.image.size() <= 200000
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidBodyCare(data) {
+      return data.keys().hasAll(['name', 'description', 'price', 'image', 'active', 'sortOrder', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'price', 'image', 'active', 'sortOrder', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 240
+        && data.price is number && data.price >= 0 && data.price <= 50000
+        && data.image is string && data.image.size() <= 200000
+        && data.active is bool
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPromoCode(data) {
+      return data.keys().hasAll(['code', 'discount', 'type', 'description', 'active', 'updatedAt'])
+        && data.keys().hasOnly(['code', 'discount', 'type', 'description', 'active', 'updatedAt'])
+        && data.code is string && data.code.size() >= 2 && data.code.size() <= 30 && data.code.matches('^[A-Z0-9_\\-]+$')
+        && data.discount is number && data.discount > 0 && data.discount <= 50000
+        && (data.type == 'percent' || data.type == 'fixed')
+        && (data.type != 'percent' || data.discount <= 100)
+        && data.description is string && data.description.size() >= 1 && data.description.size() <= 120
+        && data.active is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidOrderStatus(status) {
+      return status == 'pendiente' || status == 'nuevo' || status == 'confirmado' || status == 'preparando'
+        || status == 'enviado' || status == 'entregado' || status == 'cancelado';
+    }
+
+    function isValidOrderShape(data) {
+      return data.keys().hasAll([
+          'folio', 'customerName', 'customerPhone', 'customerAddress', 'customerNotes',
+          'items', 'subtotal', 'discount', 'couponCode', 'shippingCost', 'freeShipping',
+          'total', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'folio', 'customerName', 'customerPhone', 'customerAddress', 'customerNotes',
+          'items', 'subtotal', 'discount', 'couponCode', 'shippingCost', 'freeShipping',
+          'total', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 30
+        && data.customerAddress is string && data.customerAddress.size() <= 300
+        && data.customerNotes is string && data.customerNotes.size() <= 500
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && data.items[0] is map
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.discount is number && data.discount >= 0 && data.discount <= 500000
+        && data.couponCode is string && data.couponCode.size() <= 30
+        && data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 10000
+        && data.freeShipping is bool
+        && data.total is number && data.total >= 0 && data.total <= 500000
+        && isValidOrderStatus(data.status)
+        && data.adminNotes is string && data.adminNotes.size() <= 1000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAdminDoc(data) {
+      return data.keys().hasAll(['email', 'name', 'role', 'createdAt'])
+        && data.keys().hasOnly(['email', 'name', 'role', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.name is string && data.name.size() <= 120
+        && data.role == 'admin'
+        && data.createdAt == request.time;
+    }
+
+    // -------------------------------------------------------------------------
+    // Storefront Catalog Collections (Public Read, Admin Write)
+    // -------------------------------------------------------------------------
+    match /storeConfig/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if false;
+      allow create, update: if isValidId(configId) && isValidStoreConfig(incoming()) && isAdmin();
+      allow delete: if false;
+    }
+
+    match /aromas/{aromaId} {
+      allow get: if isValidId(aromaId);
+      allow list: if true;
+      allow create: if isValidId(aromaId) && isValidAroma(incoming()) && isAdmin();
+      allow update: if isValidId(aromaId)
+        && isValidAroma(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['codigo', 'nombre', 'brand', 'familia', 'caracter_energetico', 'available', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(aromaId) && isAdmin();
+    }
+
+    match /bottles/{bottleId} {
+      allow get: if isValidId(bottleId);
+      allow list: if true;
+      allow create: if isValidId(bottleId) && isValidBottle(incoming()) && isAdmin();
+      allow update: if isValidId(bottleId)
+        && isValidBottle(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['size', 'name', 'extra', 'image', 'active', 'sortOrder', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(bottleId) && isAdmin();
+    }
+
+    match /bodyCare/{productId} {
+      allow get: if isValidId(productId);
+      allow list: if true;
+      allow create: if isValidId(productId) && isValidBodyCare(incoming()) && isAdmin();
+      allow update: if isValidId(productId)
+        && isValidBodyCare(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'price', 'image', 'active', 'sortOrder', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(productId) && isAdmin();
+    }
+
+    match /promoCodes/{codeId} {
+      allow get: if isValidId(codeId);
+      allow list: if true;
+      allow create: if isValidId(codeId) && isValidPromoCode(incoming()) && isAdmin();
+      allow update: if isValidId(codeId)
+        && isValidPromoCode(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['code', 'discount', 'type', 'description', 'active', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(codeId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Orders Collection (PII Protected: Public Create-Only, Admin Full Access)
+    // -------------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(orderId)
+        && isValidOrderShape(incoming())
+        && (incoming().status == 'pendiente' || incoming().status == 'nuevo')
+        && incoming().adminNotes == ''
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(orderId)
+        && isValidOrderShape(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().folio == existing().folio
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Admins Registry (Admin Only)
+    // -------------------------------------------------------------------------
+    match /admins/{adminId} {
+      allow get: if isValidId(adminId) && (isAdmin() || (isVerifiedUser() && request.auth.uid == adminId));
+      allow list: if isAdmin();
+      allow create: if isValidId(adminId) && isValidAdminDoc(incoming()) && isAdmin();
+      allow update: if false;
+      allow delete: if isValidId(adminId) && isAdmin();
+    }
+  }
+}
