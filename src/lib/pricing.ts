@@ -8,8 +8,52 @@ import type {
   Order,
   PromoAromaSelection,
   PromoCode,
+  ShippingAddress,
   StoreConfig,
 } from '../types';
+
+export const MEXICAN_STATES: string[] = [
+  'Aguascalientes',
+  'Baja California',
+  'Baja California Sur',
+  'Campeche',
+  'Chiapas',
+  'Chihuahua',
+  'Ciudad de México',
+  'Coahuila',
+  'Colima',
+  'Durango',
+  'Estado de México',
+  'Guanajuato',
+  'Guerrero',
+  'Hidalgo',
+  'Jalisco',
+  'Michoacán',
+  'Morelos',
+  'Nayarit',
+  'Nuevo León',
+  'Oaxaca',
+  'Puebla',
+  'Querétaro',
+  'Quintana Roo',
+  'San Luis Potosí',
+  'Sinaloa',
+  'Sonora',
+  'Tabasco',
+  'Tamaulipas',
+  'Tlaxcala',
+  'Veracruz',
+  'Yucatán',
+  'Zacatecas',
+];
+
+export function formatShippingAddressLine(addr: ShippingAddress): string {
+  const numPart = addr.interiorNumber.trim()
+    ? `#${addr.exteriorNumber.trim()} Int. ${addr.interiorNumber.trim()}`
+    : `#${addr.exteriorNumber.trim()}`;
+  const refPart = addr.references.trim() ? ` (Ref: ${addr.references.trim()})` : '';
+  return `${addr.street.trim()} ${numPart}, Col. ${addr.neighborhood.trim()}, C.P. ${addr.postalCode.trim()}, ${addr.city.trim()}, ${addr.state.trim()}${refPart}`;
+}
 
 export function formatMXN(amount: number): string {
   return new Intl.NumberFormat('es-MX', {
@@ -173,19 +217,64 @@ export function buildWhatsAppUrl(phoneNumber: string, message: string): string {
   return `https://wa.me/${cleanNumber}?text=${encodeURIComponent(message)}`;
 }
 
+export function buildWhatsAppSupportUrl(
+  storeWhatsappNumber: string,
+  context?: string
+): string {
+  const baseText = context
+    ? `Hola equipo de Aion Perfumes, necesito soporte con ${context}.`
+    : 'Hola equipo de Aion Perfumes, tengo una consulta sobre los perfumes o mi pedido.';
+  return buildWhatsAppUrl(storeWhatsappNumber, baseText);
+}
+
+export function buildWhatsAppOrderNotificationOptInUrl(
+  storeWhatsappNumber: string,
+  params: {
+    folio: string;
+    customerName: string;
+    paymentStatusLabel: string;
+    total: number;
+    shippingAddress?: string;
+  }
+): string {
+  let msg = `Hola Aion Perfumes, deseo activar las notificaciones por WhatsApp para mi pedido.\n\n`;
+  msg += `Folio: *${params.folio}*\n`;
+  if (params.customerName) msg += `Cliente: ${params.customerName}\n`;
+  msg += `Estado del pago: ${params.paymentStatusLabel}\n`;
+  msg += `Total: ${formatMXN(params.total)} MXN\n`;
+  if (params.shippingAddress) {
+    msg += `Dirección registrada: ${params.shippingAddress}\n`;
+  }
+  msg += `\nPor favor envíenme por este medio las actualizaciones y guía de envío.`;
+  return buildWhatsAppUrl(storeWhatsappNumber, msg);
+}
+
 export function buildCustomerFollowUpUrl(order: Order): string {
   const cleanPhone = order.customerPhone.replace(/[^0-9]/g, '');
   const fullPhone = cleanPhone.length === 10 ? `52${cleanPhone}` : cleanPhone;
-  const statusLabels: Record<Order['status'], string> = {
-    pendiente: 'pendiente',
-    nuevo: 'pendiente',
-    confirmado: 'confirmado',
-    preparando: 'en preparación',
-    enviado: 'enviado',
-    entregado: 'entregado',
-    cancelado: 'cancelado',
-  };
-  const text = `Hola ${order.customerName}, te escribimos de Aion Perfumes respecto a tu pedido *${order.folio}* (Estado: ${statusLabels[order.status]} · Total: ${formatMXN(order.total)}).`;
+
+  let text = `Hola ${order.customerName}, te escribimos de *Aion Perfumes* sobre tu pedido *${order.folio}*:\n\n`;
+
+  if (order.status === 'confirmado') {
+    text += `✅ Tu pago ha sido confirmado (${formatMXN(order.total)} MXN). Ya estamos preparando tus fragancias.`;
+  } else if (order.status === 'preparando') {
+    text += `🧪 Tu pedido está en preparación artesanal. Te avisaremos en cuanto salga a paquetería.`;
+  } else if (order.status === 'enviado') {
+    text += `📦 ¡Tu pedido ya fue enviado!`;
+    if (order.customerAddress) {
+      text += `\nDestino: ${order.customerAddress}`;
+    }
+    if (order.adminNotes?.trim()) {
+      text += `\nInformación de seguimiento: ${order.adminNotes.trim()}`;
+    }
+  } else if (order.status === 'entregado') {
+    text += `✨ Tu pedido fue marcado como entregado. ¡Gracias por elegir Aion Perfumes! Si tienes cualquier duda, escríbenos por aquí.`;
+  } else if (order.status === 'cancelado') {
+    text += `Tu pedido *${order.folio}* fue actualizado a cancelado. Si requieres asistencia, estamos para ayudarte por este medio.`;
+  } else {
+    text += `Estado actual: pendiente (${formatMXN(order.total)} MXN). Si tienes alguna duda con tu pago o envío, respóndenos por aquí.`;
+  }
+
   return `https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`;
 }
 

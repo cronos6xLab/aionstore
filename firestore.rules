@@ -125,6 +125,30 @@ service cloud.firestore {
         || status == 'enviado' || status == 'entregado' || status == 'cancelado';
     }
 
+    function isValidPaymentStatus(ps) {
+      return ps == 'pendiente_pago' || ps == 'oxxo_pendiente' || ps == 'pagado' || ps == 'fallido' || ps == 'reembolsado';
+    }
+
+    function isValidShippingAddress(addr) {
+      return addr is map
+        && addr.keys().hasAll([
+          'street', 'exteriorNumber', 'interiorNumber', 'neighborhood',
+          'postalCode', 'city', 'state', 'references'
+        ])
+        && addr.keys().hasOnly([
+          'street', 'exteriorNumber', 'interiorNumber', 'neighborhood',
+          'postalCode', 'city', 'state', 'references'
+        ])
+        && addr.street is string && addr.street.size() >= 2 && addr.street.size() <= 160
+        && addr.exteriorNumber is string && addr.exteriorNumber.size() >= 1 && addr.exteriorNumber.size() <= 30
+        && addr.interiorNumber is string && addr.interiorNumber.size() <= 30
+        && addr.neighborhood is string && addr.neighborhood.size() >= 2 && addr.neighborhood.size() <= 120
+        && addr.postalCode is string && addr.postalCode.matches('^[0-9]{5}$')
+        && addr.city is string && addr.city.size() >= 2 && addr.city.size() <= 100
+        && addr.state is string && addr.state.size() >= 2 && addr.state.size() <= 60
+        && addr.references is string && addr.references.size() >= 3 && addr.references.size() <= 300;
+    }
+
     function isValidOrderShape(data) {
       return data.keys().hasAll([
           'folio', 'customerName', 'customerPhone', 'customerAddress', 'customerNotes',
@@ -132,14 +156,17 @@ service cloud.firestore {
           'total', 'status', 'adminNotes', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'folio', 'customerName', 'customerPhone', 'customerAddress', 'customerNotes',
-          'items', 'subtotal', 'discount', 'couponCode', 'shippingCost', 'freeShipping',
-          'total', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+          'folio', 'customerName', 'customerEmail', 'customerPhone', 'customerAddress',
+          'shippingAddress', 'customerNotes', 'items', 'subtotal', 'discount', 'couponCode',
+          'shippingCost', 'freeShipping', 'total', 'paymentMethod', 'paymentStatus',
+          'stripeSessionId', 'status', 'adminNotes', 'createdAt', 'updatedAt'
         ])
         && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && (!('customerEmail' in data) || (data.customerEmail is string && data.customerEmail.size() <= 160))
         && data.customerPhone is string && data.customerPhone.size() >= 7 && data.customerPhone.size() <= 30
-        && data.customerAddress is string && data.customerAddress.size() <= 300
+        && data.customerAddress is string && data.customerAddress.size() <= 500
+        && (!('shippingAddress' in data) || isValidShippingAddress(data.shippingAddress))
         && data.customerNotes is string && data.customerNotes.size() <= 500
         && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
         && data.items[0] is map
@@ -149,6 +176,9 @@ service cloud.firestore {
         && data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 10000
         && data.freeShipping is bool
         && data.total is number && data.total >= 0 && data.total <= 500000
+        && (!('paymentMethod' in data) || data.paymentMethod == 'stripe' || data.paymentMethod == 'whatsapp')
+        && (!('paymentStatus' in data) || isValidPaymentStatus(data.paymentStatus))
+        && (!('stripeSessionId' in data) || (data.stripeSessionId is string && data.stripeSessionId.size() <= 160))
         && isValidOrderStatus(data.status)
         && data.adminNotes is string && data.adminNotes.size() <= 1000
         && data.updatedAt == request.time;
@@ -161,6 +191,25 @@ service cloud.firestore {
         && data.name is string && data.name.size() <= 120
         && data.role == 'admin'
         && data.createdAt == request.time;
+    }
+
+    function isValidReviewShape(data) {
+      return data.keys().hasAll([
+          'authorName', 'orderFolio', 'aromaName', 'rating', 'comment',
+          'status', 'verifiedPurchase', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'authorName', 'orderFolio', 'aromaName', 'rating', 'comment',
+          'status', 'verifiedPurchase', 'createdAt', 'updatedAt'
+        ])
+        && data.authorName is string && data.authorName.size() >= 2 && data.authorName.size() <= 80
+        && data.orderFolio is string && data.orderFolio.size() <= 40
+        && data.aromaName is string && data.aromaName.size() <= 120
+        && data.rating is int && data.rating >= 1 && data.rating <= 5
+        && data.comment is string && data.comment.size() >= 10 && data.comment.size() <= 600
+        && (data.status == 'pending' || data.status == 'approved' || data.status == 'rejected')
+        && data.verifiedPurchase is bool
+        && data.updatedAt == request.time;
     }
 
     // -------------------------------------------------------------------------
@@ -226,15 +275,35 @@ service cloud.firestore {
       allow create: if isValidId(orderId)
         && isValidOrderShape(incoming())
         && (incoming().status == 'pendiente' || incoming().status == 'nuevo')
+        && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'pendiente_pago')
         && incoming().adminNotes == ''
         && incoming().createdAt == request.time;
       allow update: if isValidId(orderId)
         && isValidOrderShape(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().folio == existing().folio
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNotes', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'adminNotes', 'updatedAt'])
         && isAdmin();
       allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Customer Reviews (Public Create Pending, Public Read Approved, Admin Moderation)
+    // -------------------------------------------------------------------------
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (existing().status == 'approved' || isAdmin());
+      allow list: if resource.data.status == 'approved' || isAdmin();
+      allow create: if isValidId(reviewId)
+        && isValidReviewShape(incoming())
+        && incoming().status == 'pending'
+        && incoming().verifiedPurchase == false
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(reviewId)
+        && isValidReviewShape(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedPurchase', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(reviewId) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

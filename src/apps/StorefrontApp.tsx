@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { ShoppingBag, X } from 'lucide-react';
+import { Headphones, ShoppingBag, X } from 'lucide-react';
 import { BodyCareSection } from '../components/storefront/BodyCareSection';
 import { CartDrawer } from '../components/storefront/CartDrawer';
-import { CheckoutModal } from '../components/storefront/CheckoutModal';
+import { CheckoutModal, type VerifiedStripeSession } from '../components/storefront/CheckoutModal';
+import { PaymentResultModal } from '../components/storefront/PaymentResultModal';
 import { PerfumeConfigurator } from '../components/storefront/PerfumeConfigurator';
+import { ReviewsSection } from '../components/storefront/ReviewsSection';
 import {
   DEFAULT_AROMAS,
   DEFAULT_BODY_CARE,
@@ -11,7 +13,9 @@ import {
   DEFAULT_PROMO_CODES,
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
+import { buildWhatsAppSupportUrl } from '../lib/pricing';
 import {
+  subscribeApprovedReviews,
   subscribeAromas,
   subscribeBodyCare,
   subscribeBottles,
@@ -24,6 +28,7 @@ import type {
   BottleModel,
   CartItem,
   PromoCode,
+  Review,
   StoreConfig,
 } from '../types';
 
@@ -40,6 +45,7 @@ export default function StorefrontApp() {
   const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
   const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
   const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
+  const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
 
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
@@ -52,6 +58,9 @@ export default function StorefrontApp() {
   const [appliedCoupon, setAppliedCoupon] = useState<PromoCode | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [paymentResultMode, setPaymentResultMode] = useState<'success' | 'cancelled' | null>(null);
+  const [verifiedSession, setVerifiedSession] = useState<VerifiedStripeSession | null>(null);
+  const [cancelledFolio, setCancelledFolio] = useState<string>('');
   const [infoModal, setInfoModal] = useState<'legal' | 'availability' | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -62,8 +71,86 @@ export default function StorefrontApp() {
       subscribeBottles((list) => setBottles(list)),
       subscribeBodyCare((list) => setBodyCare(list)),
       subscribePromoCodes((list) => setPromoCodes(list)),
+      subscribeApprovedReviews((list) => setApprovedReviews(list)),
     ];
     return () => unsubs.forEach((u) => u());
+  }, []);
+
+  // Verify return from Stripe Checkout (?checkout=success&session_id=... or ?checkout=cancelled)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const checkoutState = params.get('checkout');
+    const sessionId = params.get('session_id');
+    const folioParam = params.get('folio') || '';
+
+    if (!checkoutState) return;
+
+    const cleanUrl = () => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('checkout');
+      url.searchParams.delete('session_id');
+      url.searchParams.delete('folio');
+      window.history.replaceState({}, '', url.pathname + url.hash);
+    };
+
+    if (checkoutState === 'cancelled') {
+      setCancelledFolio(folioParam);
+      setPaymentResultMode('cancelled');
+      cleanUrl();
+      return;
+    }
+
+    if (checkoutState === 'success' && sessionId) {
+      let cancelled = false;
+      (async () => {
+        try {
+          const resp = await fetch(
+            `/api/stripe/verify-session?session_id=${encodeURIComponent(sessionId)}`
+          );
+          const data = await resp.json();
+          if (cancelled) return;
+          if (resp.ok && data?.sessionId) {
+            setVerifiedSession(data as VerifiedStripeSession);
+            setPaymentResultMode('success');
+            if (data.paymentStatus === 'pagado' || data.paymentStatus === 'oxxo_pendiente') {
+              setCartItems([]);
+              setAppliedCoupon(null);
+            }
+          }
+        } catch {
+          // Fallback to stored pending summary if network transiently drops
+          try {
+            const raw = sessionStorage.getItem('aion_pending_checkout');
+            if (raw && !cancelled) {
+              const saved = JSON.parse(raw) as {
+                sessionId: string;
+                folio: string;
+                customerName: string;
+                shippingAddress: string;
+                total: number;
+              };
+              setVerifiedSession({
+                sessionId: saved.sessionId,
+                folio: saved.folio,
+                paymentStatus: 'pendiente_pago',
+                amountTotal: saved.total,
+                currency: 'MXN',
+                customerName: saved.customerName,
+                shippingAddress: saved.shippingAddress,
+              });
+              setPaymentResultMode('success');
+            }
+          } catch {
+            // Ignore
+          }
+        } finally {
+          if (!cancelled) cleanUrl();
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
   }, []);
 
   useEffect(() => {
@@ -155,10 +242,15 @@ export default function StorefrontApp() {
     notify('Carrito vaciado');
   };
 
-  const handleOrderCompleted = () => {
+  const handlePaymentVerified = (session: VerifiedStripeSession) => {
+    setVerifiedSession(session);
+    setPaymentResultMode('success');
     setCartItems([]);
     setAppliedCoupon(null);
+    notify(`Pago confirmado · Folio ${session.folio}`);
   };
+
+  const whatsappSupportUrl = buildWhatsAppSupportUrl(config.whatsappNumber);
 
   return (
     <div className="min-h-screen bg-[#fcfaf7] text-[#111111] flex flex-col">
@@ -222,6 +314,12 @@ export default function StorefrontApp() {
             >
               Cuidado Corporal
             </button>
+            <a
+              href="#resenas"
+              className="whitespace-nowrap shrink-0 hover:text-[#111111] transition-colors cursor-pointer"
+            >
+              Reseñas
+            </a>
             <button
               type="button"
               onClick={() => setInfoModal('availability')}
@@ -238,7 +336,17 @@ export default function StorefrontApp() {
             </button>
           </nav>
 
-          <div className="shrink-0">
+          <div className="flex items-center gap-2 shrink-0">
+            <a
+              href={whatsappSupportUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label="Soporte por WhatsApp"
+              className="min-h-[40px] px-2.5 sm:px-3 py-2 border border-[#e8e2d8] bg-white hover:border-[#1fa855] text-[#111111] text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Headphones className="w-4 h-4 text-[#1fa855]" />
+              <span className="hidden sm:inline">Soporte</span>
+            </a>
             <button
               type="button"
               onClick={() => setCartOpen(true)}
@@ -308,6 +416,12 @@ export default function StorefrontApp() {
             onNotify={notify}
           />
         )}
+
+        <ReviewsSection
+          reviews={approvedReviews}
+          aromas={aromas}
+          onNotify={notify}
+        />
       </main>
 
       {/* Customer-Only Footer */}
@@ -319,7 +433,16 @@ export default function StorefrontApp() {
             </span>
             <span>Alta Concentración · Perfumería Boutique</span>
           </div>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-5">
+            <a
+              href={whatsappSupportUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-[#15803d] font-medium hover:underline"
+            >
+              <Headphones className="w-3.5 h-3.5" />
+              <span>Soporte y Notificaciones WhatsApp</span>
+            </a>
             <button
               type="button"
               onClick={() => setInfoModal('legal')}
@@ -364,8 +487,24 @@ export default function StorefrontApp() {
         items={cartItems}
         config={config}
         appliedCoupon={appliedCoupon}
-        onOrderCompleted={handleOrderCompleted}
+        onPaymentVerified={handlePaymentVerified}
         onNotify={notify}
+      />
+
+      <PaymentResultModal
+        mode={paymentResultMode}
+        session={verifiedSession}
+        cancelledFolio={cancelledFolio}
+        config={config}
+        onClose={() => {
+          setPaymentResultMode(null);
+          setVerifiedSession(null);
+          setCancelledFolio('');
+        }}
+        onRetryCheckout={() => {
+          setPaymentResultMode(null);
+          setCheckoutOpen(true);
+        }}
       />
 
       {infoModal && (

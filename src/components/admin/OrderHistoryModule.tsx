@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
   Calendar,
+  Copy,
+  CreditCard,
   Download,
   ExternalLink,
   Eye,
   Loader2,
+  RefreshCw,
   Search,
   Trash2,
   X,
@@ -15,7 +18,7 @@ import {
   formatMXN,
 } from '../../lib/pricing';
 import { deleteOrder, updateOrderStatusAndNotes } from '../../lib/storeService';
-import type { Order, OrderStatus } from '../../types';
+import type { Order, OrderStatus, PaymentStatus } from '../../types';
 
 interface OrderHistoryModuleProps {
   orders: Order[];
@@ -34,6 +37,17 @@ const STATUS_EDIT_OPTIONS: Array<{ value: OrderStatus; label: string; style: str
   { value: 'entregado', label: 'Entregado', style: 'text-[#15803d] bg-[#f0fdf4] border-[#bbf7d0]' },
   { value: 'cancelado', label: 'Cancelado', style: 'text-[#b91c1c] bg-[#fef2f2] border-[#fecaca]' },
 ];
+
+const PAYMENT_STATUS_META: Record<
+  PaymentStatus,
+  { label: string; style: string }
+> = {
+  pagado: { label: 'Pagado', style: 'text-[#15803d] bg-[#f0fdf4] border-[#bbf7d0]' },
+  oxxo_pendiente: { label: 'OXXO pendiente', style: 'text-[#b45309] bg-[#fffbeb] border-[#fde68a]' },
+  pendiente_pago: { label: 'Sin pagar', style: 'text-[#66615a] bg-[#f5f2ec] border-[#e8e2d8]' },
+  fallido: { label: 'Fallido', style: 'text-[#b91c1c] bg-[#fef2f2] border-[#fecaca]' },
+  reembolsado: { label: 'Reembolsado', style: 'text-[#6d28d9] bg-[#f5f3ff] border-[#ddd6fe]' },
+};
 
 function getOrderDateObj(createdAt: Order['createdAt']): Date | null {
   if (!createdAt) return null;
@@ -85,8 +99,10 @@ export function OrderHistoryModule({
 
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [editStatus, setEditStatus] = useState<OrderStatus>('pendiente');
+  const [editPaymentStatus, setEditPaymentStatus] = useState<PaymentStatus>('pendiente_pago');
   const [editNotes, setEditNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [syncingStripe, setSyncingStripe] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
   const counts = useMemo(() => {
@@ -166,6 +182,7 @@ export function OrderHistoryModule({
   const openDetail = (order: Order) => {
     setSelectedOrder(order);
     setEditStatus(order.status === 'nuevo' ? 'pendiente' : order.status);
+    setEditPaymentStatus(order.paymentStatus || 'pendiente_pago');
     setEditNotes(order.adminNotes || '');
     setConfirmDelete(false);
   };
@@ -174,14 +191,75 @@ export function OrderHistoryModule({
     if (!selectedOrder) return;
     setSaving(true);
     try {
-      await updateOrderStatusAndNotes(selectedOrder.id, editStatus, editNotes);
-      setSelectedOrder({ ...selectedOrder, status: editStatus, adminNotes: editNotes });
+      const nextPayment =
+        selectedOrder.paymentStatus || selectedOrder.stripeSessionId
+          ? editPaymentStatus
+          : undefined;
+      await updateOrderStatusAndNotes(selectedOrder.id, editStatus, editNotes, nextPayment);
+      setSelectedOrder({
+        ...selectedOrder,
+        status: editStatus,
+        paymentStatus: nextPayment ?? selectedOrder.paymentStatus,
+        adminNotes: editNotes,
+      });
       onNotify(`Pedido ${selectedOrder.folio} actualizado`);
     } catch (err) {
       console.error(err);
       onNotify('Error al actualizar el pedido');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleVerifyStripeOrder = async () => {
+    if (!selectedOrder?.stripeSessionId) return;
+    setSyncingStripe(true);
+    try {
+      const resp = await fetch(
+        `/api/stripe/verify-session?session_id=${encodeURIComponent(selectedOrder.stripeSessionId)}`
+      );
+      const data = await resp.json();
+      if (!resp.ok || !data?.paymentStatus) {
+        onNotify(data?.error || 'No se pudo consultar Stripe');
+        return;
+      }
+      const verifiedPayment = data.paymentStatus as PaymentStatus;
+      const nextStatus: OrderStatus =
+        verifiedPayment === 'pagado' &&
+        (editStatus === 'pendiente' || editStatus === 'nuevo')
+          ? 'confirmado'
+          : editStatus;
+      await updateOrderStatusAndNotes(selectedOrder.id, nextStatus, editNotes, verifiedPayment);
+      setEditPaymentStatus(verifiedPayment);
+      setEditStatus(nextStatus);
+      setSelectedOrder({
+        ...selectedOrder,
+        status: nextStatus,
+        paymentStatus: verifiedPayment,
+        adminNotes: editNotes,
+      });
+      onNotify(`Stripe verificado: ${PAYMENT_STATUS_META[verifiedPayment].label}`);
+    } catch {
+      onNotify('Error al conectar con Stripe');
+    } finally {
+      setSyncingStripe(false);
+    }
+  };
+
+  const handleCopyAddress = async (order: Order) => {
+    const lines = [
+      `Destinatario: ${order.customerName}`,
+      `Teléfono: ${order.customerPhone}`,
+      order.customerEmail ? `Correo: ${order.customerEmail}` : '',
+      `Dirección: ${order.customerAddress}`,
+    ]
+      .filter(Boolean)
+      .join('\n');
+    try {
+      await navigator.clipboard.writeText(lines);
+      onNotify('Datos de envío copiados para guía');
+    } catch {
+      onNotify('No se pudo copiar automáticamente');
     }
   };
 
@@ -320,7 +398,7 @@ export function OrderHistoryModule({
                   <th className="py-3 px-4 font-medium">Fecha y hora</th>
                   <th className="py-3 px-4 font-medium">Cliente</th>
                   <th className="py-3 px-4 font-medium">Resumen</th>
-                  <th className="py-3 px-4 font-medium">Cupón</th>
+                  <th className="py-3 px-4 font-medium">Pago</th>
                   <th className="py-3 px-4 font-medium text-right">Total</th>
                   <th className="py-3 px-4 font-medium">Estado</th>
                   <th className="py-3 px-4 font-medium text-right">Acción</th>
@@ -329,6 +407,9 @@ export function OrderHistoryModule({
               <tbody className="divide-y divide-[#f0ebe2] text-sm">
                 {filteredOrders.map((order) => {
                   const badge = getStatusBadge(order.status);
+                  const paymentMeta = order.paymentStatus
+                    ? PAYMENT_STATUS_META[order.paymentStatus]
+                    : null;
                   const firstItem = order.items?.[0];
                   const firstLabel = !firstItem
                     ? '—'
@@ -367,8 +448,16 @@ export function OrderHistoryModule({
                           </div>
                         )}
                       </td>
-                      <td className="py-3 px-4 font-mono text-xs text-[#66615a] whitespace-nowrap">
-                        {order.couponCode || '—'}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        {paymentMeta ? (
+                          <span
+                            className={`inline-block px-2 py-0.5 text-[11px] font-medium border rounded ${paymentMeta.style}`}
+                          >
+                            {paymentMeta.label}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-[#66615a]">Manual</span>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-right font-mono text-sm font-medium text-[#111111] whitespace-nowrap tabular-nums">
                         {formatMXN(order.total)}
@@ -432,27 +521,75 @@ export function OrderHistoryModule({
             </div>
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
-              {/* Customer Info */}
-              <div className="bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl p-4 space-y-1.5 text-xs">
-                <div className="text-[11px] uppercase tracking-wider text-[#66615a] font-medium mb-2">
-                  Información del cliente
+              {/* Customer & Shipping Info */}
+              <div className="bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl p-4 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <span className="text-[11px] uppercase tracking-wider text-[#66615a] font-medium">
+                    Información del cliente y envío
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyAddress(selectedOrder)}
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#97783f] hover:text-[#111111] cursor-pointer"
+                  >
+                    <Copy className="w-3 h-3" />
+                    <span>Copiar envío</span>
+                  </button>
                 </div>
                 <div className="flex justify-between gap-4">
                   <span className="text-[#66615a]">Cliente</span>
-                  <span className="font-medium text-[#111111]">{selectedOrder.customerName}</span>
+                  <span className="font-medium text-[#111111] text-right">{selectedOrder.customerName}</span>
                 </div>
+                {selectedOrder.customerEmail && (
+                  <div className="flex justify-between gap-4">
+                    <span className="text-[#66615a]">Correo</span>
+                    <span className="font-mono text-[#111111] text-right truncate">
+                      {selectedOrder.customerEmail}
+                    </span>
+                  </div>
+                )}
                 <div className="flex justify-between gap-4">
                   <span className="text-[#66615a]">Teléfono / WhatsApp</span>
                   <span className="font-mono text-[#111111]">{selectedOrder.customerPhone}</span>
                 </div>
-                {selectedOrder.customerAddress && (
-                  <div className="flex justify-between gap-4">
-                    <span className="text-[#66615a] shrink-0">Entrega</span>
-                    <span className="text-[#111111] text-right">
-                      {selectedOrder.customerAddress}
-                    </span>
+
+                {selectedOrder.shippingAddress ? (
+                  <div className="pt-2 mt-2 border-t border-[#ece6db] space-y-1">
+                    <div className="text-[11px] font-medium text-[#97783f]">
+                      Dirección verificada para paquetería
+                    </div>
+                    <p className="text-[#111111]">
+                      {selectedOrder.shippingAddress.street} #{selectedOrder.shippingAddress.exteriorNumber}
+                      {selectedOrder.shippingAddress.interiorNumber
+                        ? ` Int. ${selectedOrder.shippingAddress.interiorNumber}`
+                        : ''}
+                    </p>
+                    <p className="text-[#111111]">
+                      Col. {selectedOrder.shippingAddress.neighborhood} · C.P.{' '}
+                      <span className="font-mono font-medium">
+                        {selectedOrder.shippingAddress.postalCode}
+                      </span>
+                    </p>
+                    <p className="text-[#111111]">
+                      {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state}
+                    </p>
+                    {selectedOrder.shippingAddress.references && (
+                      <p className="text-[#66615a]">
+                        Ref: {selectedOrder.shippingAddress.references}
+                      </p>
+                    )}
                   </div>
+                ) : (
+                  selectedOrder.customerAddress && (
+                    <div className="flex justify-between gap-4">
+                      <span className="text-[#66615a] shrink-0">Entrega</span>
+                      <span className="text-[#111111] text-right">
+                        {selectedOrder.customerAddress}
+                      </span>
+                    </div>
+                  )
                 )}
+
                 {selectedOrder.customerNotes && (
                   <div className="pt-2 mt-2 border-t border-[#ece6db]">
                     <span className="text-[#66615a] block mb-0.5">Notas del cliente:</span>
@@ -460,6 +597,33 @@ export function OrderHistoryModule({
                   </div>
                 )}
               </div>
+
+              {selectedOrder.stripeSessionId && (
+                <div className="bg-white border border-[#e8e2d8] rounded-xl p-4 flex items-center justify-between gap-3 text-xs">
+                  <div className="min-w-0">
+                    <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#66615a] font-medium mb-1">
+                      <CreditCard className="w-3.5 h-3.5 text-[#97783f]" />
+                      <span>Pago en línea (Stripe)</span>
+                    </div>
+                    <span
+                      className={`inline-block px-2 py-0.5 text-[11px] font-medium border rounded ${
+                        PAYMENT_STATUS_META[editPaymentStatus].style
+                      }`}
+                    >
+                      {PAYMENT_STATUS_META[editPaymentStatus].label}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={syncingStripe}
+                    onClick={handleVerifyStripeOrder}
+                    className="px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] hover:border-[#111111] rounded-lg text-xs font-medium text-[#111111] inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${syncingStripe ? 'animate-spin' : ''}`} />
+                    <span>Verificar en Stripe</span>
+                  </button>
+                </div>
+              )}
 
               {/* Items Detail */}
               <div>
@@ -574,26 +738,47 @@ export function OrderHistoryModule({
 
               {/* Status & Notes Update */}
               <div className="space-y-3 pt-2 border-t border-[#e8e2d8]">
-                <div>
-                  <label className="block text-xs font-medium text-[#111111] mb-1.5">
-                    Estado del pedido
-                  </label>
-                  <select
-                    value={editStatus}
-                    onChange={(e) => setEditStatus(e.target.value as OrderStatus)}
-                    className="w-full px-3 py-2.5 bg-white border border-[#e8e2d8] rounded-lg text-sm focus:outline-none focus:border-[#111111]"
-                  >
-                    {STATUS_EDIT_OPTIONS.map((opt) => (
-                      <option key={opt.value} value={opt.value}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-medium text-[#111111] mb-1.5">
+                      Estado del pedido
+                    </label>
+                    <select
+                      value={editStatus}
+                      onChange={(e) => setEditStatus(e.target.value as OrderStatus)}
+                      className="w-full px-3 py-2.5 bg-white border border-[#e8e2d8] rounded-lg text-sm focus:outline-none focus:border-[#111111]"
+                    >
+                      {STATUS_EDIT_OPTIONS.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  {(selectedOrder.paymentStatus || selectedOrder.stripeSessionId) && (
+                    <div>
+                      <label className="block text-xs font-medium text-[#111111] mb-1.5">
+                        Estado del pago
+                      </label>
+                      <select
+                        value={editPaymentStatus}
+                        onChange={(e) => setEditPaymentStatus(e.target.value as PaymentStatus)}
+                        className="w-full px-3 py-2.5 bg-white border border-[#e8e2d8] rounded-lg text-sm focus:outline-none focus:border-[#111111]"
+                      >
+                        {(Object.keys(PAYMENT_STATUS_META) as PaymentStatus[]).map((ps) => (
+                          <option key={ps} value={ps}>
+                            {PAYMENT_STATUS_META[ps].label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
                 </div>
 
                 <div>
                   <label className="block text-xs font-medium text-[#111111] mb-1.5">
-                    Notas administrativas
+                    Notas administrativas / Número de guía
                   </label>
                   <textarea
                     rows={3}
@@ -618,12 +803,16 @@ export function OrderHistoryModule({
                   {saving ? 'Guardando...' : 'Actualizar estado'}
                 </button>
                 <a
-                  href={buildCustomerFollowUpUrl(selectedOrder)}
+                  href={buildCustomerFollowUpUrl({
+                    ...selectedOrder,
+                    status: editStatus,
+                    adminNotes: editNotes,
+                  })}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-4 py-2.5 bg-[#1fa855] hover:bg-[#15803d] text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
-                  <span>WhatsApp</span>
+                  <span>Notificar WhatsApp</span>
                   <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>

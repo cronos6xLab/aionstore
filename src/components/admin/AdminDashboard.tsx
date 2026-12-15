@@ -13,12 +13,14 @@ import {
   Settings,
   ShieldAlert,
   Sliders,
+  Star,
   X,
 } from 'lucide-react';
 import { auth, googleProvider } from '../../lib/firebase';
 import {
   checkIsAdminUser,
   seedDefaultCatalogToFirestore,
+  subscribeAllReviews,
   subscribeOrders,
 } from '../../lib/storeService';
 import type {
@@ -27,6 +29,7 @@ import type {
   BottleModel,
   Order,
   PromoCode,
+  Review,
   StoreConfig,
 } from '../../types';
 import { AromasModule } from './AromasModule';
@@ -34,6 +37,7 @@ import { BodyCarePromosModule } from './BodyCarePromosModule';
 import { OrderHistoryModule } from './OrderHistoryModule';
 import { OrdersModule } from './OrdersModule';
 import { PricingBottlesModule } from './PricingBottlesModule';
+import { ReviewsModule } from './ReviewsModule';
 import { StoreSettingsModule } from './StoreSettingsModule';
 
 interface AdminDashboardProps {
@@ -47,7 +51,7 @@ interface AdminDashboardProps {
   onNotify: (msg: string) => void;
 }
 
-type AdminSection = 'orders' | 'history' | 'aromas' | 'pricing' | 'promos' | 'settings';
+type AdminSection = 'orders' | 'history' | 'reviews' | 'aromas' | 'pricing' | 'promos' | 'settings';
 
 const NAV_ITEMS: Array<{
   id: AdminSection;
@@ -57,6 +61,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'orders', label: 'Pedidos y métricas', breadcrumb: 'Panel / Pedidos', icon: LayoutDashboard },
   { id: 'history', label: 'Historial de pedidos', breadcrumb: 'Panel / Historial de Pedidos', icon: History },
+  { id: 'reviews', label: 'Reseñas', breadcrumb: 'Panel / Moderación de Reseñas', icon: Star },
   { id: 'aromas', label: 'Catálogo de aromas', breadcrumb: 'Panel / Aromas', icon: Droplets },
   { id: 'pricing', label: 'Frascos y precios', breadcrumb: 'Panel / Frascos y Precios', icon: Sliders },
   { id: 'promos', label: 'Corporal y promociones', breadcrumb: 'Panel / Corporal y Promos', icon: Gift },
@@ -83,6 +88,8 @@ export function AdminDashboard({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [orders, setOrders] = useState<Order[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(true);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviewsLoading, setReviewsLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
 
   useEffect(() => {
@@ -102,7 +109,8 @@ export function AdminDashboard({
   useEffect(() => {
     if (!authReady || !isAdmin) return;
     setOrdersLoading(true);
-    const unsub = subscribeOrders(
+    setReviewsLoading(true);
+    const unsubOrders = subscribeOrders(
       (list) => {
         setOrders(list);
         setOrdersLoading(false);
@@ -111,7 +119,19 @@ export function AdminDashboard({
         setOrdersLoading(false);
       }
     );
-    return unsub;
+    const unsubReviews = subscribeAllReviews(
+      (list) => {
+        setReviews(list);
+        setReviewsLoading(false);
+      },
+      () => {
+        setReviewsLoading(false);
+      }
+    );
+    return () => {
+      unsubOrders();
+      unsubReviews();
+    };
   }, [authReady, isAdmin]);
 
   const handleGoogleSignIn = async () => {
@@ -130,6 +150,7 @@ export function AdminDashboard({
   const handleSignOut = async () => {
     await signOut(auth);
     setOrders([]);
+    setReviews([]);
     onNotify('Sesión cerrada');
   };
 
@@ -239,6 +260,7 @@ export function AdminDashboard({
   const newOrdersCount = orders.filter(
     (o) => o.status === 'pendiente' || o.status === 'nuevo'
   ).length;
+  const pendingReviewsCount = reviews.filter((r) => r.status === 'pending').length;
 
   return (
     <div className="min-h-screen bg-[#f7f5f2] flex">
@@ -259,6 +281,12 @@ export function AdminDashboard({
           {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = section === item.id;
+            const badgeCount =
+              item.id === 'orders'
+                ? newOrdersCount
+                : item.id === 'reviews'
+                ? pendingReviewsCount
+                : 0;
             return (
               <button
                 key={item.id}
@@ -274,13 +302,13 @@ export function AdminDashboard({
                   <Icon className="w-4 h-4 shrink-0" />
                   <span>{item.label}</span>
                 </span>
-                {item.id === 'orders' && newOrdersCount > 0 && (
+                {badgeCount > 0 && (
                   <span
                     className={`font-mono text-[11px] tabular-nums ${
                       active ? 'text-[#d4b483]' : 'text-[#b45309]'
                     }`}
                   >
-                    {newOrdersCount}
+                    {badgeCount}
                   </span>
                 )}
               </button>
@@ -440,6 +468,15 @@ export function AdminDashboard({
             <OrderHistoryModule
               orders={orders}
               loading={ordersLoading}
+              onNotify={onNotify}
+            />
+          )}
+
+          {section === 'reviews' && (
+            <ReviewsModule
+              reviews={reviews}
+              orders={orders}
+              loading={reviewsLoading}
               onNotify={onNotify}
             />
           )}

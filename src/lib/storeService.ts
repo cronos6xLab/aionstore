@@ -3,12 +3,14 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  limit,
   onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
+  where,
   writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -27,7 +29,12 @@ import type {
   CustomerCheckoutInput,
   Order,
   OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
   PromoCode,
+  Review,
+  ReviewInput,
+  ReviewStatus,
   StoreConfig,
 } from '../types';
 import { db, handleFirestoreError, OperationType } from './firebase';
@@ -214,6 +221,7 @@ export function subscribeOrders(
 // PUBLIC CHECKOUT ORDER CREATION
 // ============================================================================
 export async function createCustomerOrder(params: {
+  folio?: string;
   customer: CustomerCheckoutInput;
   items: CartItem[];
   subtotal: number;
@@ -222,16 +230,32 @@ export async function createCustomerOrder(params: {
   shippingCost: number;
   freeShipping: boolean;
   total: number;
+  paymentMethod?: PaymentMethod;
+  stripeSessionId?: string;
 }): Promise<{ id: string; folio: string }> {
-  const folio = generateOrderFolio();
+  const folio = (params.folio || generateOrderFolio()).trim().toUpperCase().slice(0, 40);
   const orderId = sanitizeDocId(`${folio}_${Date.now().toString(36)}`);
   const path = `orders/${orderId}`;
+
+  const addr = params.customer.shippingAddress;
+  const cleanShippingAddress = {
+    street: addr.street.trim().slice(0, 160),
+    exteriorNumber: addr.exteriorNumber.trim().slice(0, 30),
+    interiorNumber: addr.interiorNumber.trim().slice(0, 30),
+    neighborhood: addr.neighborhood.trim().slice(0, 120),
+    postalCode: addr.postalCode.replace(/[^0-9]/g, '').slice(0, 5),
+    city: addr.city.trim().slice(0, 100),
+    state: addr.state.trim().slice(0, 60),
+    references: addr.references.trim().slice(0, 300),
+  };
 
   const payload = {
     folio,
     customerName: params.customer.customerName.trim().slice(0, 120),
+    customerEmail: params.customer.customerEmail.trim().toLowerCase().slice(0, 160),
     customerPhone: params.customer.customerPhone.trim().slice(0, 30),
-    customerAddress: params.customer.customerAddress.trim().slice(0, 300),
+    customerAddress: params.customer.customerAddress.trim().slice(0, 500),
+    shippingAddress: cleanShippingAddress,
     customerNotes: params.customer.customerNotes.trim().slice(0, 500),
     items: params.items.slice(0, 50),
     subtotal: Math.max(0, Number(params.subtotal.toFixed(2))),
@@ -240,6 +264,9 @@ export async function createCustomerOrder(params: {
     shippingCost: Math.max(0, Number(params.shippingCost.toFixed(2))),
     freeShipping: Boolean(params.freeShipping),
     total: Math.max(0, Number(params.total.toFixed(2))),
+    paymentMethod: (params.paymentMethod || 'stripe') as PaymentMethod,
+    paymentStatus: 'pendiente_pago' as PaymentStatus,
+    stripeSessionId: (params.stripeSessionId || '').trim().slice(0, 160),
     status: 'pendiente' as OrderStatus,
     adminNotes: '',
     createdAt: serverTimestamp(),
@@ -502,14 +529,19 @@ export async function deletePromoCode(id: string): Promise<void> {
 export async function updateOrderStatusAndNotes(
   orderId: string,
   status: OrderStatus,
-  adminNotes: string
+  adminNotes: string,
+  paymentStatus?: PaymentStatus
 ): Promise<void> {
   try {
-    await updateDoc(doc(db, 'orders', orderId), {
+    const updatePayload: Record<string, unknown> = {
       status,
       adminNotes: adminNotes.trim().slice(0, 1000),
       updatedAt: serverTimestamp(),
-    });
+    };
+    if (paymentStatus) {
+      updatePayload.paymentStatus = paymentStatus;
+    }
+    await updateDoc(doc(db, 'orders', orderId), updatePayload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
   }
@@ -520,5 +552,119 @@ export async function deleteOrder(orderId: string): Promise<void> {
     await deleteDoc(doc(db, 'orders', orderId));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
+  }
+}
+
+// ============================================================================
+// CUSTOMER REVIEWS (PUBLIC CREATE PENDING, APPROVED READ, ADMIN MODERATION)
+// ============================================================================
+function getReviewTimestampMs(createdAt: Review['createdAt']): number {
+  if (!createdAt) return 0;
+  if (createdAt instanceof Date) return createdAt.getTime();
+  if (typeof createdAt === 'object' && 'seconds' in createdAt) {
+    return createdAt.seconds * 1000;
+  }
+  return 0;
+}
+
+export function subscribeApprovedReviews(
+  onData: (reviews: Review[]) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'reviews'),
+    where('status', '==', 'approved'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: Review[] = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<Review, 'id'>) }))
+        .sort(
+          (a, b) =>
+            getReviewTimestampMs(b.createdAt) - getReviewTimestampMs(a.createdAt)
+        );
+      onData(list);
+    },
+    (error) => {
+      console.warn('Approved reviews listener fallback:', error.message);
+      onData([]);
+    }
+  );
+}
+
+export function subscribeAllReviews(
+  onData: (reviews: Review[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'reviews'), orderBy('createdAt', 'desc'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: Review[] = snap.docs.map((d) => ({
+        id: d.id,
+        ...(d.data() as Omit<Review, 'id'>),
+      }));
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'reviews');
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export async function submitCustomerReview(input: ReviewInput): Promise<string> {
+  const reviewId = sanitizeDocId(
+    `rev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+  );
+  const path = `reviews/${reviewId}`;
+  const cleanRating = Math.min(5, Math.max(1, Math.round(Number(input.rating) || 5)));
+
+  const payload = {
+    authorName: input.authorName.trim().slice(0, 80),
+    orderFolio: input.orderFolio.trim().toUpperCase().slice(0, 40),
+    aromaName: input.aromaName.trim().slice(0, 120),
+    rating: cleanRating,
+    comment: input.comment.trim().slice(0, 600),
+    status: 'pending' as ReviewStatus,
+    verifiedPurchase: false,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, 'reviews', reviewId), payload);
+    return reviewId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function moderateReview(
+  reviewId: string,
+  status: ReviewStatus,
+  verifiedPurchase: boolean
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'reviews', reviewId), {
+      status,
+      verifiedPurchase: Boolean(verifiedPurchase),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `reviews/${reviewId}`);
+  }
+}
+
+export async function deleteReview(reviewId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'reviews', reviewId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `reviews/${reviewId}`);
   }
 }

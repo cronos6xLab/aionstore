@@ -144,12 +144,34 @@ export type OrderStatus =
   | 'entregado'
   | 'cancelado';
 
+export type PaymentMethod = 'stripe' | 'whatsapp';
+
+export type PaymentStatus =
+  | 'pendiente_pago'
+  | 'oxxo_pendiente'
+  | 'pagado'
+  | 'fallido'
+  | 'reembolsado';
+
+export interface ShippingAddress {
+  street: string;
+  exteriorNumber: string;
+  interiorNumber: string;
+  neighborhood: string;
+  postalCode: string;
+  city: string;
+  state: string;
+  references: string;
+}
+
 export interface Order {
   id: string;
   folio: string;
   customerName: string;
+  customerEmail?: string;
   customerPhone: string;
   customerAddress: string;
+  shippingAddress?: ShippingAddress;
   customerNotes: string;
   items: CartItem[];
   subtotal: number;
@@ -158,6 +180,9 @@ export interface Order {
   shippingCost: number;
   freeShipping: boolean;
   total: number;
+  paymentMethod?: PaymentMethod;
+  paymentStatus?: PaymentStatus;
+  stripeSessionId?: string;
   status: OrderStatus;
   adminNotes: string;
   createdAt?: { seconds: number; nanoseconds: number } | Date | null;
@@ -166,7 +191,32 @@ export interface Order {
 
 export interface CustomerCheckoutInput {
   customerName: string;
+  customerEmail: string;
   customerPhone: string;
   customerAddress: string;
+  shippingAddress: ShippingAddress;
   customerNotes: string;
+}
+
+export type ReviewStatus = 'pending' | 'approved' | 'rejected';
+
+export interface Review {
+  id: string;
+  authorName: string;
+  orderFolio: string;
+  aromaName: string;
+  rating: number;
+  comment: string;
+  status: ReviewStatus;
+  verifiedPurchase: boolean;
+  createdAt?: { seconds: number; nanoseconds: number } | Date | null;
+  updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
+}
+
+export interface ReviewInput {
+  authorName: string;
+  orderFolio: string;
+  aromaName: string;
+  rating: number;
+  comment: string;
 }

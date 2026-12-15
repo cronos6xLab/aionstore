@@ -58,19 +58,22 @@ export function PerfumeConfigurator({
 }: PerfumeConfiguratorProps) {
   const stepperRef = useRef<HTMLElement | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [size, setSize] = useState<BottleSize>('30ml');
-  const [conc, setConc] = useState<ConcentrationKey>('33');
-  const [orderMode, setOrderMode] = useState<'individual' | 'package'>('individual');
+  const [size, setSize] = useState<BottleSize | null>(null);
+  const [conc, setConc] = useState<ConcentrationKey | null>(null);
+  const [orderMode, setOrderMode] = useState<'individual' | 'package' | null>(null);
 
   const sizeBottles = useMemo(
-    () => bottles.filter((b) => b.active && b.size === size).sort((a, b) => a.sortOrder - b.sortOrder),
+    () =>
+      size
+        ? bottles.filter((b) => b.active && b.size === size).sort((a, b) => a.sortOrder - b.sortOrder)
+        : [],
     [bottles, size]
   );
 
   const [selectedBottleId, setSelectedBottleId] = useState<string>('');
   const currentBottle = useMemo(
-    () => sizeBottles.find((b) => b.id === selectedBottleId) || sizeBottles[0],
-    [sizeBottles, selectedBottleId]
+    () => (size && selectedBottleId ? sizeBottles.find((b) => b.id === selectedBottleId) || null : null),
+    [size, sizeBottles, selectedBottleId]
   );
 
   // Step 2: Aroma selection
@@ -97,13 +100,22 @@ export function PerfumeConfigurator({
     scrollToStepper();
   };
 
-  const packageRule = config.packages[size];
-  const packageAvailable = Boolean(packageRule?.active);
-  const effectiveMode = orderMode === 'package' && packageAvailable ? 'package' : 'individual';
+  const packageRule = size ? config.packages[size] : config.packages['30ml'];
+  const packageAvailable = size
+    ? Boolean(config.packages[size]?.active)
+    : Boolean(config.packages['30ml']?.active || config.packages['100ml']?.active);
+  const effectiveMode: 'individual' | 'package' | null = !orderMode
+    ? null
+    : orderMode === 'package' && packageAvailable
+    ? 'package'
+    : 'individual';
 
-  const currentConcMeta =
-    CONCENTRATIONS.find((c) => c.key === conc) || CONCENTRATIONS[1];
-  const baseUnitPrice = getUnitBasePrice(config, size, conc, currentBottle);
+  const currentConcMeta = conc ? CONCENTRATIONS.find((c) => c.key === conc) || null : null;
+  const isStep1Complete = Boolean(size && effectiveMode && conc && currentBottle);
+  const step1SelectedCount = [size, effectiveMode, conc, currentBottle].filter(Boolean).length;
+
+  const baseUnitPrice =
+    size && conc && currentBottle ? getUnitBasePrice(config, size, conc, currentBottle) : 0;
   const feromonasExtra = baseUnitPrice * config.feromonasRate;
 
   const totalPackageUnits = useMemo(
@@ -112,6 +124,7 @@ export function PerfumeConfigurator({
   );
 
   const liveTotal = useMemo(() => {
+    if (!isStep1Complete || !effectiveMode) return 0;
     if (effectiveMode === 'package') {
       return calculatePackageTotal(
         baseUnitPrice,
@@ -123,6 +136,7 @@ export function PerfumeConfigurator({
     const unit = withFeromonas ? baseUnitPrice * (1 + config.feromonasRate) : baseUnitPrice;
     return unit * quantity;
   }, [
+    isStep1Complete,
     effectiveMode,
     baseUnitPrice,
     packageRule.payFor,
@@ -165,6 +179,7 @@ export function PerfumeConfigurator({
     }
     if (!config.packages[newSize]?.active && orderMode === 'package') {
       setOrderMode('individual');
+      onNotify(`Paquete no disponible para ${newSize}, cambiado a unidad individual`);
     }
   };
 
@@ -222,13 +237,26 @@ export function PerfumeConfigurator({
     );
   };
 
+  const getMissingStep1Message = () => {
+    if (!size) return 'Primero selecciona el tamaño (30 ml o 100 ml)';
+    if (!effectiveMode) return 'Selecciona unidad individual o paquete';
+    if (!conc) return 'Elige el nivel de concentración';
+    if (!currentBottle) return 'Selecciona un diseño de frasco para ver el precio';
+    return 'Completa todas las opciones del paso 1';
+  };
+
   const canProceedToStep3 =
-    effectiveMode === 'package'
+    isStep1Complete &&
+    (effectiveMode === 'package'
       ? totalPackageUnits === packageRule.required
-      : Boolean(selectedAroma);
+      : Boolean(selectedAroma));
 
   const handleGoNext = () => {
     if (step === 1) {
+      if (!isStep1Complete) {
+        onNotify(getMissingStep1Message());
+        return;
+      }
       goToStep(2);
       return;
     }
@@ -248,8 +276,9 @@ export function PerfumeConfigurator({
   };
 
   const handleCommitToCart = () => {
-    if (!currentBottle) {
-      onNotify('Selecciona un frasco disponible');
+    if (!size || !conc || !currentBottle || !effectiveMode || !currentConcMeta) {
+      onNotify(getMissingStep1Message());
+      setStep(1);
       return;
     }
 
@@ -275,6 +304,10 @@ export function PerfumeConfigurator({
         total: liveTotal,
       });
       setPackageAromas([]);
+      setSize(null);
+      setConc(null);
+      setOrderMode(null);
+      setSelectedBottleId('');
       setStep(1);
     } else {
       if (!selectedAroma) {
@@ -305,6 +338,10 @@ export function PerfumeConfigurator({
       setSelectedAroma(null);
       setWithFeromonas(false);
       setQuantity(1);
+      setSize(null);
+      setConc(null);
+      setOrderMode(null);
+      setSelectedBottleId('');
       setStep(1);
     }
   };
@@ -315,7 +352,9 @@ export function PerfumeConfigurator({
     if (res.ok) setCouponInput('');
   };
 
-  const packageSaving = baseUnitPrice * (packageRule.required - packageRule.payFor);
+  const packageSaving = isStep1Complete
+    ? baseUnitPrice * (packageRule.required - packageRule.payFor)
+    : 0;
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 sm:py-6 lg:py-10 pb-28 lg:pb-16">
@@ -375,6 +414,10 @@ export function PerfumeConfigurator({
                 key={item.num}
                 type="button"
                 onClick={() => {
+                  if ((item.num === 2 || item.num === 3) && !isStep1Complete) {
+                    onNotify(getMissingStep1Message());
+                    return;
+                  }
                   if (item.num === 3 && !canProceedToStep3) {
                     onNotify(
                       effectiveMode === 'package'
@@ -408,16 +451,16 @@ export function PerfumeConfigurator({
         <div className="lg:col-span-8 space-y-8">
           {/* ================= STEP 1: FORMATO, CONCENTRACIÓN Y FRASCO ================= */}
           {step === 1 && (
-            <div className="space-y-8">
+            <div className="space-y-6 sm:space-y-8">
               {/* Size + Mode Selection */}
               <div className="bg-white border border-[#e8e2d8] rounded-xl p-5 sm:p-6">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
                   <div>
                     <h3 className="font-serif text-2xl text-[#111111]">
-                      Presentación y modalidad
+                      1. Presentación y modalidad
                     </h3>
                     <p className="text-xs text-[#66615a] mt-0.5">
-                      Elige el volumen del frasco y si deseas compra individual o paquete con ahorro.
+                      Elige el volumen del frasco y si deseas compra individual o paquete. Verás el precio exacto al completar tus 4 elecciones.
                     </p>
                   </div>
                 </div>
@@ -425,7 +468,6 @@ export function PerfumeConfigurator({
                 <div className="grid grid-cols-2 gap-3 mb-5">
                   {(['30ml', '100ml'] as BottleSize[]).map((s) => {
                     const active = size === s;
-                    const minPrice = config.concPrices[s].edp;
                     return (
                       <button
                         key={s}
@@ -437,15 +479,13 @@ export function PerfumeConfigurator({
                             : 'bg-[#fcfaf7] text-[#111111] border-[#e8e2d8] hover:border-[#111111]'
                         }`}
                       >
-                        <div className="flex items-baseline justify-between gap-2">
+                        <div className="flex items-center justify-between gap-2">
                           <span className="text-lg font-medium">{s === '30ml' ? '30 ml' : '100 ml'}</span>
-                          <span
-                            className={`text-xs tabular-nums ${
-                              active ? 'text-[#d4b483]' : 'text-[#66615a]'
-                            }`}
-                          >
-                            Desde {formatMXN(minPrice)}
-                          </span>
+                          {active && (
+                            <span className="w-5 h-5 rounded-full bg-[#b8975a] text-white flex items-center justify-center shrink-0">
+                              <Check className="w-3 h-3" />
+                            </span>
+                          )}
                         </div>
                         <p
                           className={`text-xs mt-1 ${
@@ -473,9 +513,9 @@ export function PerfumeConfigurator({
                   >
                     <div className="flex items-center justify-between gap-2 mb-1">
                       <span className="text-sm font-medium text-[#111111]">Unidad individual</span>
-                      <span className="text-sm font-medium tabular-nums text-[#111111]">
-                        {formatMXN(baseUnitPrice)}
-                      </span>
+                      {effectiveMode === 'individual' && (
+                        <Check className="w-4 h-4 text-[#111111] shrink-0" />
+                      )}
                     </div>
                     <p className="text-xs text-[#66615a]">
                       Personaliza 1 aroma y elige cantidad en el resumen final.
@@ -495,18 +535,20 @@ export function PerfumeConfigurator({
                       <div className="flex items-center justify-between gap-2 mb-1">
                         <span className="text-sm font-medium text-[#111111] inline-flex items-center gap-1.5">
                           <Gift className="w-4 h-4 text-[#b8975a]" />
-                          Paquete {packageRule.required}×{packageRule.payFor} ({size})
+                          {size
+                            ? `Paquete ${packageRule.required}×${packageRule.payFor} (${size})`
+                            : 'Paquete con ahorro'}
                         </span>
-                        <span className="text-sm font-semibold tabular-nums text-[#97783f]">
-                          {formatMXN(baseUnitPrice * packageRule.payFor)}
-                        </span>
+                        {effectiveMode === 'package' && (
+                          <Check className="w-4 h-4 text-[#b8975a] shrink-0" />
+                        )}
                       </div>
                       <p className="text-xs text-[#66615a]">
-                        Llevas {packageRule.required}, pagas {packageRule.payFor} · Ahorras{' '}
-                        <span className="font-medium text-[#111111] tabular-nums">
-                          {formatMXN(packageSaving)}
-                        </span>
-                        {packageRule.freeShipping ? ' · Envío gratis' : ''}
+                        {size
+                          ? `Llevas ${packageRule.required}, pagas ${packageRule.payFor}${
+                              packageRule.freeShipping ? ' · Envío gratis' : ''
+                            }`
+                          : 'Llevas más perfumes pagando menos · Incluye beneficio especial'}
                       </p>
                     </button>
                   )}
@@ -516,7 +558,7 @@ export function PerfumeConfigurator({
               {/* Concentration Selection */}
               <div className="bg-white border border-[#e8e2d8] rounded-xl p-5 sm:p-6">
                 <h3 className="font-serif text-2xl text-[#111111] mb-1">
-                  Nivel de concentración
+                  2. Nivel de concentración
                 </h3>
                 <p className="text-xs text-[#66615a] mb-5">
                   Mayor porcentaje de esencia ofrece más proyección y permanencia en piel.
@@ -525,52 +567,45 @@ export function PerfumeConfigurator({
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   {CONCENTRATIONS.map((c) => {
                     const active = conc === c.key;
-                    const price = config.concPrices[size][c.key];
                     return (
                       <button
                         key={c.key}
                         type="button"
                         onClick={() => setConc(c.key)}
-                        className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between ${
+                        className={`p-4 rounded-xl border text-left transition-all cursor-pointer flex flex-col justify-between min-h-[104px] ${
                           active
                             ? 'bg-[#111111] text-white border-[#111111]'
                             : 'bg-[#fcfaf7] text-[#111111] border-[#e8e2d8] hover:border-[#111111]'
                         }`}
                       >
                         <div>
-                          <div className="flex items-center gap-1 mb-2.5" aria-hidden="true">
-                            {[1, 2, 3, 4].map((dot) => (
-                              <span
-                                key={dot}
-                                className={`w-2 h-2 rounded-full ${
-                                  dot <= c.intensity
-                                    ? active
-                                      ? 'bg-[#d4b483]'
-                                      : 'bg-[#111111]'
-                                    : active
-                                    ? 'bg-white/20'
-                                    : 'bg-[#dcd5c9]'
-                                }`}
-                              />
-                            ))}
+                          <div className="flex items-center justify-between gap-1 mb-2.5">
+                            <div className="flex items-center gap-1" aria-hidden="true">
+                              {[1, 2, 3, 4].map((dot) => (
+                                <span
+                                  key={dot}
+                                  className={`w-2 h-2 rounded-full ${
+                                    dot <= c.intensity
+                                      ? active
+                                        ? 'bg-[#d4b483]'
+                                        : 'bg-[#111111]'
+                                      : active
+                                      ? 'bg-white/20'
+                                      : 'bg-[#dcd5c9]'
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            {active && <Check className="w-3.5 h-3.5 text-[#d4b483] shrink-0" />}
                           </div>
                           <div className="text-sm font-medium leading-tight">{c.label}</div>
                           <div
-                            className={`text-[11px] mt-0.5 ${
+                            className={`text-[11px] mt-1 ${
                               active ? 'text-white/70' : 'text-[#66615a]'
                             }`}
                           >
                             {c.longevity}
                           </div>
-                        </div>
-                        <div
-                          className={`text-sm font-semibold tabular-nums mt-3 pt-2 border-t ${
-                            active
-                              ? 'border-white/15 text-[#d4b483]'
-                              : 'border-[#e8e2d8] text-[#111111]'
-                          }`}
-                        >
-                          {formatMXN(price)}
                         </div>
                       </button>
                     );
@@ -583,15 +618,24 @@ export function PerfumeConfigurator({
                 <div className="flex items-baseline justify-between gap-4 mb-5">
                   <div>
                     <h3 className="font-serif text-2xl text-[#111111]">
-                      Diseño de frasco ({size})
+                      3. Diseño de frasco {size ? `(${size})` : ''}
                     </h3>
                     <p className="text-xs text-[#66615a] mt-0.5">
-                      Precio final combinado con la concentración {currentConcMeta.label}.
+                      Selecciona el envase que prefieres para revelar tu precio final.
                     </p>
                   </div>
                 </div>
 
-                {sizeBottles.length === 0 ? (
+                {!size ? (
+                  <div className="py-10 px-4 text-center border border-dashed border-[#e8e2d8] rounded-xl bg-[#fcfaf7]">
+                    <p className="text-sm text-[#111111] font-medium mb-1">
+                      Primero selecciona el tamaño (30 ml o 100 ml)
+                    </p>
+                    <p className="text-xs text-[#66615a]">
+                      Los diseños de frasco disponibles aparecerán automáticamente aquí.
+                    </p>
+                  </div>
+                ) : sizeBottles.length === 0 ? (
                   <p className="text-sm text-[#66615a] py-8 text-center">
                     No hay frascos activos configurados para {size}.
                   </p>
@@ -599,7 +643,6 @@ export function PerfumeConfigurator({
                   <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4">
                     {sizeBottles.map((bottle) => {
                       const active = currentBottle?.id === bottle.id;
-                      const fullPrice = getUnitBasePrice(config, size, conc, bottle);
                       return (
                         <button
                           key={bottle.id}
@@ -619,7 +662,7 @@ export function PerfumeConfigurator({
                               <Check className="w-3.5 h-3.5" />
                             </span>
                           )}
-                          <div className="aspect-square w-full overflow-hidden rounded-lg bg-[#f3efe8] mb-2.5 sm:mb-3">
+                          <div className="aspect-square w-full overflow-hidden rounded-lg bg-[#f3efe8] mb-2.5">
                             <SafeImage
                               src={bottle.image}
                               alt={bottle.name}
@@ -629,15 +672,8 @@ export function PerfumeConfigurator({
                           <div className="text-xs font-medium text-[#111111] line-clamp-1">
                             {bottle.name}
                           </div>
-                          <div className="flex items-baseline justify-between mt-1">
-                            <span className="text-sm font-semibold tabular-nums text-[#97783f]">
-                              {formatMXN(fullPrice)}
-                            </span>
-                            {bottle.extra > 0 && (
-                              <span className="text-[11px] text-[#66615a] tabular-nums">
-                                +{formatMXN(bottle.extra)}
-                              </span>
-                            )}
+                          <div className="text-[11px] text-[#66615a] mt-0.5">
+                            {active ? 'Frasco elegido' : 'Tocar para elegir'}
                           </div>
                         </button>
                       );
@@ -645,6 +681,57 @@ export function PerfumeConfigurator({
                   </div>
                 )}
               </div>
+
+              {/* Final Step 1 Price Reveal Card */}
+              {isStep1Complete && currentBottle && currentConcMeta ? (
+                <div className="bg-[#111111] text-white rounded-xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="text-[11px] uppercase tracking-[0.2em] text-[#d4b483] font-medium mb-1">
+                      Precio final configurado
+                    </div>
+                    <div className="font-serif text-3xl sm:text-4xl text-white tabular-nums leading-none mb-2">
+                      {formatMXN(liveTotal)}
+                    </div>
+                    <p className="text-xs text-white/75 leading-relaxed">
+                      {size} · {currentConcMeta.label} · {currentBottle.name} ·{' '}
+                      {effectiveMode === 'package'
+                        ? `Paquete ${packageRule.required}×${packageRule.payFor} (ahorras ${formatMXN(packageSaving)}${
+                            packageRule.freeShipping ? ' · Envío gratis' : ''
+                          })`
+                        : 'Unidad individual'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleGoNext}
+                    className="min-h-[48px] px-6 py-3 bg-[#b8975a] hover:bg-[#97783f] text-white text-xs font-medium uppercase tracking-widest rounded-xl inline-flex items-center justify-center gap-2 shrink-0 transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Elegir aroma</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <div className="bg-[#f5f2ec] border border-[#e8e2d8] rounded-xl p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium text-[#111111]">
+                      Completa tus 4 opciones para ver el precio final
+                    </div>
+                    <p className="text-xs text-[#66615a] mt-0.5">
+                      Llevas {step1SelectedCount} de 4: tamaño, modalidad, concentración y diseño de frasco.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0" aria-label={`${step1SelectedCount} de 4 opciones completadas`}>
+                    {[1, 2, 3, 4].map((idx) => (
+                      <span
+                        key={idx}
+                        className={`h-2 w-7 rounded-full transition-colors ${
+                          idx <= step1SelectedCount ? 'bg-[#111111]' : 'bg-[#dcd5c9]'
+                        }`}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
@@ -708,7 +795,7 @@ export function PerfumeConfigurator({
                   <div className="flex items-center justify-between gap-3 mb-2">
                     <div className="min-w-0">
                       <h3 className="text-sm font-semibold text-[#111111]">
-                        Paquete {packageRule.required}×{packageRule.payFor} ({size} · {currentConcMeta.label})
+                        Paquete {packageRule.required}×{packageRule.payFor} ({size} · {currentConcMeta?.label})
                       </h3>
                       <p className="text-xs text-[#66615a]">
                         {totalPackageUnits < packageRule.required
@@ -1021,7 +1108,7 @@ export function PerfumeConfigurator({
                     <div>
                       <span className="text-xs text-[#66615a] block">Frasco y concentración</span>
                       <span className="font-medium text-[#111111]">
-                        {currentBottle?.name} ({size}) · {currentConcMeta.label}
+                        {currentBottle?.name} ({size}) · {currentConcMeta?.label}
                       </span>
                     </div>
                     <button
@@ -1225,77 +1312,127 @@ export function PerfumeConfigurator({
         <aside className="hidden lg:block lg:col-span-4 sticky top-24">
           <div className="bg-white border border-[#e8e2d8] rounded-xl p-6">
             <div className="flex items-center gap-3 pb-4 border-b border-[#f0ebe2]">
-              <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#f3efe8] shrink-0">
-                <SafeImage
-                  src={currentBottle?.image}
-                  alt={currentBottle?.name || 'Frasco Aion'}
-                  className="w-full h-full object-cover"
-                />
+              <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#f3efe8] shrink-0 flex items-center justify-center">
+                {currentBottle ? (
+                  <SafeImage
+                    src={currentBottle.image}
+                    alt={currentBottle.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <ShoppingBag className="w-5 h-5 text-[#9c958b]" />
+                )}
               </div>
               <div className="min-w-0">
                 <div className="text-xs text-[#97783f] uppercase tracking-wider font-medium">
                   {effectiveMode === 'package'
-                    ? `Paquete ${packageRule.required}×${packageRule.payFor}`
-                    : 'Perfume individual'}
+                    ? size
+                      ? `Paquete ${packageRule.required}×${packageRule.payFor}`
+                      : 'Paquete ahorro'
+                    : effectiveMode === 'individual'
+                    ? 'Perfume individual'
+                    : 'Configura tu perfume'}
                 </div>
                 <div className="font-serif text-xl text-[#111111] truncate">
-                  {currentBottle?.name || 'Selecciona frasco'}
+                  {currentBottle?.name || 'Frasco por elegir'}
                 </div>
                 <div className="text-xs text-[#66615a]">
-                  {size} · {currentConcMeta.label}
+                  {size || 'Tamaño pendiente'} · {currentConcMeta?.label || 'Concentración pendiente'}
                 </div>
               </div>
             </div>
 
-            <div className="py-4 space-y-2.5 text-xs border-b border-[#f0ebe2]">
-              <div className="flex justify-between">
-                <span className="text-[#66615a]">Precio base unitario</span>
-                <span className="font-mono text-[#111111] tabular-nums">
-                  {formatMXN(baseUnitPrice)}
-                </span>
+            {!isStep1Complete ? (
+              <div className="py-4 space-y-2.5 text-xs border-b border-[#f0ebe2]">
+                {[
+                  { label: 'Tamaño', value: size ? (size === '30ml' ? '30 ml' : '100 ml') : null },
+                  {
+                    label: 'Modalidad',
+                    value:
+                      effectiveMode === 'package'
+                        ? size
+                          ? `Paquete ${packageRule.required}×${packageRule.payFor}`
+                          : 'Paquete'
+                        : effectiveMode === 'individual'
+                        ? 'Individual'
+                        : null,
+                  },
+                  { label: 'Concentración', value: currentConcMeta?.label || null },
+                  { label: 'Frasco', value: currentBottle?.name || null },
+                ].map((row) => (
+                  <div key={row.label} className="flex justify-between gap-2">
+                    <span className="text-[#66615a]">{row.label}</span>
+                    <span
+                      className={
+                        row.value
+                          ? 'text-[#111111] font-medium truncate max-w-[160px]'
+                          : 'text-[#9c958b]'
+                      }
+                    >
+                      {row.value || 'Pendiente'}
+                    </span>
+                  </div>
+                ))}
               </div>
-              {effectiveMode === 'individual' ? (
-                <>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-[#66615a]">Aroma</span>
-                    <span className="text-[#111111] font-medium truncate max-w-[180px]">
-                      {selectedAroma ? selectedAroma.nombre : 'Por elegir'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#66615a]">Feromonas</span>
-                    <span className="text-[#111111]">
-                      {withFeromonas ? `+${formatMXN(feromonasExtra)}` : 'No'}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#66615a]">Cantidad</span>
-                    <span className="font-mono text-[#111111] tabular-nums">×{quantity}</span>
-                  </div>
-                </>
-              ) : (
-                <>
-                  <div className="flex justify-between">
-                    <span className="text-[#66615a]">Aromas elegidos</span>
-                    <span className="font-mono text-[#111111] tabular-nums">
-                      {totalPackageUnits} / {packageRule.required}
-                    </span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-[#66615a]">Ahorro del paquete</span>
-                    <span className="font-mono text-[#166534] tabular-nums">
-                      -{formatMXN(packageSaving)}
-                    </span>
-                  </div>
-                </>
-              )}
-            </div>
+            ) : (
+              <div className="py-4 space-y-2.5 text-xs border-b border-[#f0ebe2]">
+                <div className="flex justify-between">
+                  <span className="text-[#66615a]">Precio base unitario</span>
+                  <span className="font-mono text-[#111111] tabular-nums">
+                    {formatMXN(baseUnitPrice)}
+                  </span>
+                </div>
+                {effectiveMode === 'individual' ? (
+                  <>
+                    <div className="flex justify-between gap-2">
+                      <span className="text-[#66615a]">Aroma</span>
+                      <span className="text-[#111111] font-medium truncate max-w-[180px]">
+                        {selectedAroma ? selectedAroma.nombre : 'Por elegir'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#66615a]">Feromonas</span>
+                      <span className="text-[#111111]">
+                        {withFeromonas ? `+${formatMXN(feromonasExtra)}` : 'No'}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#66615a]">Cantidad</span>
+                      <span className="font-mono text-[#111111] tabular-nums">×{quantity}</span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="flex justify-between">
+                      <span className="text-[#66615a]">Aromas elegidos</span>
+                      <span className="font-mono text-[#111111] tabular-nums">
+                        {totalPackageUnits} / {packageRule.required}
+                      </span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-[#66615a]">Ahorro del paquete</span>
+                      <span className="font-mono text-[#166534] tabular-nums">
+                        -{formatMXN(packageSaving)}
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
 
-            <div className="py-4 flex items-baseline justify-between">
-              <span className="text-xs uppercase tracking-widest text-[#66615a]">Subtotal</span>
-              <span className="font-serif text-3xl text-[#111111] tabular-nums">
-                {formatMXN(liveTotal)}
+            <div className="py-4 flex items-baseline justify-between gap-2">
+              <span className="text-xs uppercase tracking-widest text-[#66615a]">
+                {isStep1Complete ? 'Precio' : 'Progreso'}
               </span>
+              {isStep1Complete ? (
+                <span className="font-serif text-3xl text-[#111111] tabular-nums">
+                  {formatMXN(liveTotal)}
+                </span>
+              ) : (
+                <span className="text-xs font-medium text-[#97783f] tabular-nums">
+                  {step1SelectedCount} de 4 opciones
+                </span>
+              )}
             </div>
 
             <div className="flex items-center gap-2">
@@ -1311,12 +1448,22 @@ export function PerfumeConfigurator({
               <button
                 type="button"
                 onClick={handleGoNext}
-                className="flex-1 py-3 px-4 bg-[#111111] text-white rounded-lg text-xs font-medium uppercase tracking-widest hover:bg-[#2a2a2a] transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
+                className={`flex-1 py-3 px-4 rounded-lg text-xs font-medium uppercase tracking-widest transition-colors flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap ${
+                  step === 1 && !isStep1Complete
+                    ? 'bg-[#e8e2d8] text-[#66615a] hover:bg-[#dcd5c9]'
+                    : 'bg-[#111111] text-white hover:bg-[#2a2a2a]'
+                }`}
               >
                 {step < 3 ? (
                   <>
-                    <span>{step === 1 ? 'Elegir aroma' : 'Revisar pedido'}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    <span>
+                      {step === 1
+                        ? isStep1Complete
+                          ? 'Elegir aroma'
+                          : `Faltan ${4 - step1SelectedCount}`
+                        : 'Revisar pedido'}
+                    </span>
+                    {(step !== 1 || isStep1Complete) && <ArrowRight className="w-4 h-4" />}
                   </>
                 ) : (
                   <>
@@ -1347,7 +1494,10 @@ export function PerfumeConfigurator({
           )}
           <div className="min-w-0 flex-1">
             <div className="text-[11px] text-[#66615a] truncate">
-              {step === 1 && `${size} · ${currentConcMeta.label}`}
+              {step === 1 &&
+                (isStep1Complete
+                  ? `${size} · ${currentConcMeta?.label}`
+                  : `Paso 1 · ${step1SelectedCount} de 4 opciones`)}
               {step === 2 &&
                 (effectiveMode === 'package'
                   ? `Paquete ${totalPackageUnits}/${packageRule.required} aromas`
@@ -1359,22 +1509,30 @@ export function PerfumeConfigurator({
                   ? `Paquete ${packageRule.required}×${packageRule.payFor}`
                   : `${selectedAroma?.nombre || ''} · ×${quantity}`)}
             </div>
-            <div className="font-serif text-xl text-[#111111] leading-tight tabular-nums">
-              {formatMXN(liveTotal)}
-            </div>
+            {step === 1 && !isStep1Complete ? (
+              <div className="text-sm font-medium text-[#111111] leading-tight truncate">
+                Completa para ver precio
+              </div>
+            ) : (
+              <div className="font-serif text-xl text-[#111111] leading-tight tabular-nums">
+                {formatMXN(liveTotal)}
+              </div>
+            )}
           </div>
           <button
             type="button"
             onClick={handleGoNext}
             className={`min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl text-xs font-medium uppercase tracking-wider whitespace-nowrap shrink-0 flex items-center gap-1.5 active:scale-[0.98] transition-all cursor-pointer ${
-              step === 2 && !canProceedToStep3
+              (step === 1 && !isStep1Complete) || (step === 2 && !canProceedToStep3)
                 ? 'bg-[#e8e2d8] text-[#66615a]'
                 : 'bg-[#111111] text-white'
             }`}
           >
             <span>
               {step === 1
-                ? 'Elegir aroma'
+                ? isStep1Complete
+                  ? 'Elegir aroma'
+                  : `Faltan ${4 - step1SelectedCount}`
                 : step === 2
                 ? canProceedToStep3
                   ? 'Revisar'
@@ -1385,7 +1543,7 @@ export function PerfumeConfigurator({
                 ? 'Añadir paquete'
                 : 'Añadir'}
             </span>
-            {step < 3 && <ArrowRight className="w-3.5 h-3.5" />}
+            {step < 3 && (step !== 1 || isStep1Complete) && <ArrowRight className="w-3.5 h-3.5" />}
           </button>
         </div>
       </div>

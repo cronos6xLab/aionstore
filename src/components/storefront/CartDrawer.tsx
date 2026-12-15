@@ -330,7 +330,7 @@ export function CartDrawer({
                 onClick={onProceedToCheckout}
                 className="w-full min-h-[48px] py-3.5 px-4 bg-[#111111] text-white text-xs font-medium uppercase tracking-widest rounded-xl hover:bg-[#2a2a2a] active:scale-[0.99] transition-all cursor-pointer"
               >
-                Confirmar pedido · {formatMXN(totals.total)}
+                Ir a envío y pago · {formatMXN(totals.total)}
               </button>
               <button
                 type="button"

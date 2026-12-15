@@ -257,6 +257,10 @@
           "minLength": 2,
           "maxLength": 120
         },
+        "customerEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
         "customerPhone": {
           "type": "string",
           "minLength": 7,
@@ -264,7 +268,20 @@
         },
         "customerAddress": {
           "type": "string",
-          "maxLength": 300
+          "maxLength": 500
+        },
+        "shippingAddress": {
+          "type": "object",
+          "properties": {
+            "street": { "type": "string", "minLength": 2, "maxLength": 160 },
+            "exteriorNumber": { "type": "string", "minLength": 1, "maxLength": 30 },
+            "interiorNumber": { "type": "string", "maxLength": 30 },
+            "neighborhood": { "type": "string", "minLength": 2, "maxLength": 120 },
+            "postalCode": { "type": "string", "pattern": "^[0-9]{5}$" },
+            "city": { "type": "string", "minLength": 2, "maxLength": 100 },
+            "state": { "type": "string", "minLength": 2, "maxLength": 60 },
+            "references": { "type": "string", "minLength": 3, "maxLength": 300 }
+          }
         },
         "customerNotes": {
           "type": "string",
@@ -291,6 +308,18 @@
         },
         "total": {
           "type": "number"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["stripe", "whatsapp"]
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pendiente_pago", "oxxo_pendiente", "pagado", "fallido", "reembolsado"]
+        },
+        "stripeSessionId": {
+          "type": "string",
+          "maxLength": 160
         },
         "status": {
           "type": "string",
@@ -352,6 +381,60 @@
         }
       },
       "required": ["email", "role", "createdAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Customer review submitted as pending and moderated by admins before appearing publicly on the storefront.",
+      "type": "object",
+      "properties": {
+        "authorName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "orderFolio": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "aromaName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "rating": {
+          "type": "number"
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 600
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "approved", "rejected"]
+        },
+        "verifiedPurchase": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "authorName",
+        "orderFolio",
+        "aromaName",
+        "rating",
+        "comment",
+        "status",
+        "verifiedPurchase",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -378,6 +461,10 @@
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
       "description": "Customer orders containing PII; public create-only with strict validation, admin-only read/list/update/delete."
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Customer product reviews; public create-only as pending, public read/list only when approved, full moderation for admins."
     },
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
