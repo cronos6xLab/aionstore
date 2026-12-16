@@ -1,29 +1,40 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Cormorant Garamond", Georgia, serif;
-  --font-sans: "Jost", system-ui, -apple-system, sans-serif;
+  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-serif: "Figtree", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  --color-alabaster: #fcfaf7;
-  --color-stone-warm: #f5f2ec;
-  --color-border-warm: #e8e2d8;
-  --color-obsidian: #111111;
-  --color-ink-muted: #66615a;
-  --color-gold: #b8975a;
-  --color-gold-dark: #97783f;
-  --color-whatsapp: #1fa855;
-  --color-whatsapp-dark: #15803d;
+  /* Pixso Light Gallery Canvas Tokens */
+  --color-obsidian: #000000;
+  --color-carbon: #121212;
+  --color-graphite: #333333;
+  --color-slate: #666666;
+  --color-ash: #808080;
+  --color-fog: #999999;
+  --color-pebble: #8b8c8f;
+  --color-smoke: #4d4d4d;
+  --color-charcoal-veil: #3d3d3d;
+  --color-dusk: #292929;
+  --color-paper: #faf8fd;
+  --color-bone: #f9f9fa;
+  --color-mist: #eaebee;
+  --color-ice-wash: #cfe7ed;
+  --color-iris-sweep: #4e6fff;
+  --color-orchid-edge: #ee7cff;
+  --color-sky-drift: #559cff;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
+    background-color: #faf8fd;
+    color: #000000;
   }
 
-  h1, h2, .font-editorial {
-    font-family: var(--font-serif);
+  h1, h2, h3, .font-display {
+    font-family: var(--font-sans);
     text-wrap: balance;
   }
 
@@ -31,6 +42,29 @@
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
   }
+
+  :focus-visible {
+    outline: 2px solid #121212;
+    outline-offset: 2px;
+  }
+}
+
+/* Signature Iris Sweep (Logo / Brand Mark Only) */
+.bg-iris-sweep {
+  background-image: linear-gradient(88deg, #ee7cff 1.37%, #4e6fff 45.72%, #559cff 106.06%);
+}
+
+/* Signature Two-Layer Whisper Shadows */
+.shadow-pixso-card {
+  box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.04), 0px 0px 1px 0px rgba(0, 0, 0, 0.16);
+}
+
+.shadow-pixso-btn {
+  box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.04), 0px 0px 1px 0px rgba(0, 0, 0, 0.3);
+}
+
+.shadow-pixso-outline {
+  box-shadow: 0px 1px 1px 0px rgba(0, 0, 0, 0.08), 0px 0px 1px 0px rgba(0, 0, 0, 0.25);
 }
 
 .tabular-nums {

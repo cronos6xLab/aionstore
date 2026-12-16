@@ -19,12 +19,12 @@ export function SafeImage({
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#f3efe8] text-[#9b8d7a] select-none ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#f9f9fa] text-[#8b8c8f] select-none ${className}`}
         role="img"
         aria-label={alt}
       >
-        <Sparkles className="w-5 h-5 mb-1.5 opacity-60" strokeWidth={1.5} />
-        <span className="text-[11px] font-medium tracking-wider uppercase px-2 text-center line-clamp-2">
+        <Sparkles className="w-5 h-5 mb-1.5 text-[#808080]" strokeWidth={1.5} />
+        <span className="text-[12px] font-medium px-2 text-center line-clamp-2 text-[#666666]">
           {fallbackLabel || alt}
         </span>
       </div>

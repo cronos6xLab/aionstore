@@ -62,12 +62,10 @@ export function CheckoutModal({
   onPaymentVerified,
   onNotify,
 }: CheckoutModalProps) {
-  // Contact fields
   const [customerName, setCustomerName] = useState('');
   const [customerEmail, setCustomerEmail] = useState('');
   const [customerPhone, setCustomerPhone] = useState('');
 
-  // Structured shipping address fields
   const [street, setStreet] = useState('');
   const [exteriorNumber, setExteriorNumber] = useState('');
   const [interiorNumber, setInteriorNumber] = useState('');
@@ -83,7 +81,6 @@ export function CheckoutModal({
   const [error, setError] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(false);
 
-  // Ready Stripe Checkout session (shown in iframe preview or while redirecting)
   const [pendingStripeSession, setPendingStripeSession] = useState<{
     sessionId: string;
     url: string;
@@ -219,8 +216,6 @@ export function CheckoutModal({
         return;
       }
 
-      // Register the order in Firestore with server-verified totals and stripeSessionId.
-      // Never block an already-created Stripe Checkout session if Firestore has a transient error.
       try {
         await createCustomerOrder({
           folio: data.folio,
@@ -239,7 +234,6 @@ export function CheckoutModal({
         console.error('Order Firestore save warning:', fsErr);
       }
 
-      // Save lightweight confirmation context in sessionStorage for return screen
       try {
         sessionStorage.setItem(
           'aion_pending_checkout',
@@ -322,26 +316,28 @@ export function CheckoutModal({
     onClose();
   };
 
+  const inputClass =
+    'w-full min-h-[46px] px-3.5 py-2.5 bg-[#f9f9fa] border border-[#eaebee] rounded-[8px] text-base sm:text-sm text-[#000000] placeholder:text-[#808080] focus:outline-none focus:border-[#121212] focus:bg-white transition-colors';
+
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={handleCloseAll}
     >
       <div
-        className="bg-white w-full sm:max-w-2xl rounded-t-3xl sm:rounded-2xl max-h-[94dvh] flex flex-col overflow-hidden border border-[#e8e2d8]"
+        className="bg-white w-full sm:max-w-2xl rounded-t-[18px] sm:rounded-[12px] max-h-[94dvh] flex flex-col overflow-hidden border border-[#eaebee] shadow-pixso-card"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Mobile grab handle */}
         <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center">
-          <span className="w-10 h-1.5 rounded-full bg-[#dfd8cc]" aria-hidden="true" />
+          <span className="w-10 h-1 rounded-full bg-[#eaebee]" aria-hidden="true" />
         </div>
 
-        <div className="px-5 sm:px-6 py-3.5 sm:py-4 border-b border-[#e8e2d8] flex items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#eaebee] flex items-center justify-between gap-3">
           <div>
-            <h3 className="font-serif text-2xl text-[#111111]">
+            <h3 className="text-xl sm:text-2xl font-semibold text-[#000000] tracking-tight">
               {pendingStripeSession ? 'Completa tu pago en Stripe' : 'Datos de envío y pago'}
             </h3>
-            <p className="text-xs text-[#66615a]">
+            <p className="text-[13px] text-[#666666] mt-0.5">
               {pendingStripeSession
                 ? `Pedido ${pendingStripeSession.folio} registrado · Pago cifrado con Stripe`
                 : 'Completa tu dirección exacta para garantizar la entrega sin errores.'}
@@ -351,7 +347,7 @@ export function CheckoutModal({
             type="button"
             onClick={handleCloseAll}
             aria-label="Cerrar"
-            className="w-10 h-10 rounded-full bg-[#f5f2ec] flex items-center justify-center text-[#111111] hover:bg-[#e8e2d8] cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-[8px] border border-[#eaebee] text-[#666666] hover:text-[#000000] hover:border-[#999999] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -359,44 +355,44 @@ export function CheckoutModal({
 
         {pendingStripeSession ? (
           <div className="p-6 overflow-y-auto space-y-5">
-            <div className="bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl p-5 text-center space-y-2">
-              <div className="w-11 h-11 rounded-full bg-[#111111] text-[#d4b483] flex items-center justify-center mx-auto">
+            <div className="bg-[#cfe7ed] border border-[#b4d7e0] rounded-[12px] p-6 text-center space-y-2">
+              <div className="w-11 h-11 rounded-[8px] bg-white border border-[#eaebee] text-[#121212] flex items-center justify-center mx-auto">
                 <Lock className="w-5 h-5" />
               </div>
-              <div className="text-[11px] uppercase tracking-widest text-[#97783f] font-medium">
+              <div className="text-xs font-semibold text-[#333333] uppercase tracking-wide">
                 Folio reservado · {pendingStripeSession.folio}
               </div>
-              <div className="font-serif text-3xl text-[#111111] tabular-nums">
+              <div className="text-4xl font-bold text-[#000000] tabular-nums tracking-tight">
                 {formatMXN(pendingStripeSession.total)}
               </div>
-              <p className="text-xs text-[#66615a] max-w-md mx-auto leading-relaxed">
-                Envío a: <span className="text-[#111111]">{pendingStripeSession.addressLine}</span>
+              <p className="text-[13px] text-[#4d4d4d] max-w-md mx-auto leading-relaxed">
+                Envío a: <span className="font-medium text-[#000000]">{pendingStripeSession.addressLine}</span>
               </p>
             </div>
 
             {error && (
-              <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-xl px-4 py-3">
+              <p className="text-[13px] text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-[8px] px-4 py-3">
                 {error}
               </p>
             )}
 
-            <div className="space-y-2.5 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            <div className="space-y-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
               <a
                 href={pendingStripeSession.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] py-3.5 px-4 bg-[#111111] hover:bg-[#2a2a2a] text-white text-xs font-medium uppercase tracking-widest rounded-xl transition-colors flex items-center justify-center gap-2"
+                className="w-full min-h-[48px] py-3.5 px-5 bg-[#121212] hover:bg-[#292929] text-white text-sm font-medium rounded-[12px] shadow-pixso-btn transition-colors flex items-center justify-center gap-2"
               >
-                <CreditCard className="w-4 h-4 text-[#d4b483]" />
+                <CreditCard className="w-4 h-4" />
                 <span>Abrir pasarela segura de Stripe</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-4 h-4" />
               </a>
 
               <button
                 type="button"
                 disabled={verifying}
                 onClick={handleVerifyInlineSession}
-                className="w-full min-h-[46px] py-3 px-4 bg-[#f1f9f4] border border-[#b7e2c7] text-[#166534] hover:bg-[#e5f5eb] text-xs font-medium uppercase tracking-wider rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[46px] py-3 px-4 bg-white border border-[#eaebee] hover:border-[#999999] text-[#000000] text-sm font-medium rounded-[12px] shadow-pixso-outline transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {verifying ? (
                   <>
@@ -405,7 +401,7 @@ export function CheckoutModal({
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4" />
+                    <CheckCircle2 className="w-4 h-4 text-[#121212]" />
                     <span>Ya realicé mi pago · Confirmar pedido</span>
                   </>
                 )}
@@ -418,9 +414,9 @@ export function CheckoutModal({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[44px] py-2.5 px-4 border border-[#e8e2d8] text-[#66615a] hover:text-[#111111] text-xs font-medium rounded-xl flex items-center justify-center gap-1.5"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-[#f9f9fa] border border-[#eaebee] text-[#333333] hover:text-[#000000] hover:border-[#999999] text-xs font-medium rounded-[12px] transition-colors flex items-center justify-center gap-1.5"
               >
-                <Headphones className="w-3.5 h-3.5 text-[#1fa855]" />
+                <Headphones className="w-4 h-4 text-[#15803d]" />
                 <span>¿Necesitas ayuda? Soporte por WhatsApp</span>
               </a>
             </div>
@@ -429,13 +425,13 @@ export function CheckoutModal({
           <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
             <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
               {/* Collapsible Order Summary on Mobile, Always Open on Desktop */}
-              <div className="bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl overflow-hidden text-xs">
+              <div className="bg-[#f9f9fa] border border-[#eaebee] rounded-[8px] overflow-hidden text-[13px]">
                 <button
                   type="button"
                   onClick={() => setSummaryOpen((v) => !v)}
                   className="sm:hidden w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-1.5 text-[#66615a]">
+                  <span className="inline-flex items-center gap-1.5 text-[#4d4d4d]">
                     <span>
                       {items.length} {items.length === 1 ? 'artículo' : 'artículos'} ·{' '}
                       {totals.freeShipping
@@ -448,7 +444,7 @@ export function CheckoutModal({
                       <ChevronDown className="w-3.5 h-3.5" />
                     )}
                   </span>
-                  <span className="font-serif text-xl font-medium text-[#111111] tabular-nums">
+                  <span className="text-lg font-bold text-[#000000] tabular-nums">
                     {formatMXN(totals.total)}
                   </span>
                 </button>
@@ -456,37 +452,37 @@ export function CheckoutModal({
                 <div
                   className={`${
                     summaryOpen ? 'block' : 'hidden'
-                  } sm:block p-4 pt-3 sm:pt-4 border-t sm:border-t-0 border-[#efeae2] space-y-2`}
+                  } sm:block p-4 pt-3 sm:pt-4 border-t sm:border-t-0 border-[#eaebee] space-y-2`}
                 >
                   {items.map((item) => (
                     <div key={item.id} className="flex justify-between gap-3">
-                      <span className="text-[#111111] truncate">
+                      <span className="text-[#000000] truncate">
                         {item.type === 'individual'
                           ? `[${item.aromaCodigo}] ${item.aromaNombre} ×${item.quantity}`
                           : item.type === 'promo'
                           ? `Paquete ${item.required}×${item.payFor} (${item.volume})`
                           : `${item.productName} (${item.aromaCodigo}) ×${item.quantity}`}
                       </span>
-                      <span className="font-mono text-[#111111] tabular-nums shrink-0">
+                      <span className="font-mono text-[#000000] font-medium tabular-nums shrink-0">
                         {formatMXN(item.total)}
                       </span>
                     </div>
                   ))}
                   {totals.discount > 0 && (
-                    <div className="flex justify-between text-[#166534] pt-1 border-t border-[#efeae2]">
+                    <div className="flex justify-between text-[#15803d] font-medium pt-1 border-t border-[#eaebee]">
                       <span>Cupón {appliedCoupon?.code}</span>
                       <span className="font-mono tabular-nums">-{formatMXN(totals.discount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-[#66615a]">
+                  <div className="flex justify-between text-[#666666]">
                     <span>Envío a domicilio</span>
-                    <span className="font-mono tabular-nums">
+                    <span className="font-mono tabular-nums text-[#000000] font-medium">
                       {totals.freeShipping ? 'GRATIS' : formatMXN(totals.shippingCost)}
                     </span>
                   </div>
-                  <div className="hidden sm:flex justify-between items-baseline pt-2 border-t border-[#b8975a]/50 font-medium text-[#111111]">
-                    <span className="uppercase tracking-wider">Total a pagar</span>
-                    <span className="font-serif text-2xl tabular-nums">
+                  <div className="hidden sm:flex justify-between items-baseline pt-2 border-t border-[#eaebee] font-semibold text-[#000000]">
+                    <span>Total a pagar</span>
+                    <span className="text-2xl font-bold tabular-nums tracking-tight">
                       {formatMXN(totals.total)}
                     </span>
                   </div>
@@ -495,14 +491,14 @@ export function CheckoutModal({
 
               {/* Section 1: Contact Details */}
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#97783f]">
-                  <User className="w-3.5 h-3.5" />
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#000000] uppercase tracking-wide">
+                  <User className="w-4 h-4 text-[#333333]" />
                   <span>1. Datos de contacto y notificaciones</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Nombre completo de quien recibe *
                     </label>
                     <input
@@ -514,12 +510,12 @@ export function CheckoutModal({
                       value={customerName}
                       onChange={(e) => setCustomerName(e.target.value)}
                       placeholder="Nombre y apellidos (ej. Mariana López Hernández)"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Correo electrónico *
                     </label>
                     <input
@@ -532,15 +528,15 @@ export function CheckoutModal({
                       value={customerEmail}
                       onChange={(e) => setCustomerEmail(e.target.value)}
                       placeholder="correo@ejemplo.com"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
-                    <span className="text-[11px] text-[#66615a] mt-0.5 block">
+                    <span className="text-xs text-[#808080] mt-1 block">
                       Para tu recibo oficial de Stripe
                     </span>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Teléfono / WhatsApp (10 dígitos) *
                     </label>
                     <input
@@ -553,9 +549,9 @@ export function CheckoutModal({
                       value={customerPhone}
                       onChange={(e) => setCustomerPhone(e.target.value)}
                       placeholder="Ej. 81 1234 5678"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
-                    <span className="text-[11px] text-[#66615a] mt-0.5 block">
+                    <span className="text-xs text-[#808080] mt-1 block">
                       Para paquetería y avisos por WhatsApp
                     </span>
                   </div>
@@ -563,15 +559,15 @@ export function CheckoutModal({
               </div>
 
               {/* Section 2: Full Structured Shipping Address */}
-              <div className="space-y-3 pt-2 border-t border-[#efeae2]">
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#97783f]">
-                  <MapPin className="w-3.5 h-3.5" />
+              <div className="space-y-3 pt-4 border-t border-[#eaebee]">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[#000000] uppercase tracking-wide">
+                  <MapPin className="w-4 h-4 text-[#333333]" />
                   <span>2. Dirección de entrega completa</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Calle *
                     </label>
                     <input
@@ -583,12 +579,12 @@ export function CheckoutModal({
                       value={street}
                       onChange={(e) => setStreet(e.target.value)}
                       placeholder="Ej. Av. Paseo de la Reforma"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Núm. exterior *
                     </label>
                     <input
@@ -599,12 +595,12 @@ export function CheckoutModal({
                       value={exteriorNumber}
                       onChange={(e) => setExteriorNumber(e.target.value)}
                       placeholder="Ej. 245 (o S/N)"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Núm. interior / Depto (opcional)
                     </label>
                     <input
@@ -615,12 +611,12 @@ export function CheckoutModal({
                       value={interiorNumber}
                       onChange={(e) => setInteriorNumber(e.target.value)}
                       placeholder="Ej. Depto 4B, Torre Norte"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="sm:col-span-4">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Colonia / Fraccionamiento *
                     </label>
                     <input
@@ -631,12 +627,12 @@ export function CheckoutModal({
                       value={neighborhood}
                       onChange={(e) => setNeighborhood(e.target.value)}
                       placeholder="Ej. Col. Juárez"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Código Postal *
                     </label>
                     <input
@@ -649,12 +645,12 @@ export function CheckoutModal({
                       value={postalCode}
                       onChange={(e) => setPostalCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
                       placeholder="5 dígitos"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm font-mono tabular-nums focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={`${inputClass} font-mono tabular-nums`}
                     />
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Ciudad / Municipio *
                     </label>
                     <input
@@ -666,12 +662,12 @@ export function CheckoutModal({
                       value={city}
                       onChange={(e) => setCity(e.target.value)}
                       placeholder="Ej. Monterrey"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Estado *
                     </label>
                     <select
@@ -679,7 +675,7 @@ export function CheckoutModal({
                       autoComplete="address-level1"
                       value={stateName}
                       onChange={(e) => setStateName(e.target.value)}
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm text-[#111111] focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     >
                       <option value="">Selecciona un estado...</option>
                       {MEXICAN_STATES.map((st) => (
@@ -691,7 +687,7 @@ export function CheckoutModal({
                   </div>
 
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Referencias del domicilio (entre calles, fachada, horario) *
                     </label>
                     <input
@@ -702,12 +698,12 @@ export function CheckoutModal({
                       value={references}
                       onChange={(e) => setReferences(e.target.value)}
                       placeholder="Ej. Casa color crema, reja negra, entre calle Hidalgo y Allende"
-                      className="w-full min-h-[46px] px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                      className={inputClass}
                     />
                   </div>
 
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-medium text-[#111111] mb-1">
+                    <label className="block text-[13px] font-medium text-[#333333] mb-1">
                       Notas adicionales del pedido (opcional)
                     </label>
                     <textarea
@@ -716,24 +712,24 @@ export function CheckoutModal({
                       value={customerNotes}
                       onChange={(e) => setCustomerNotes(e.target.value)}
                       placeholder="Indicaciones especiales, aroma alternativo o mensaje de regalo..."
-                      className="w-full px-3.5 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white resize-none"
+                      className="w-full px-3.5 py-2.5 bg-[#f9f9fa] border border-[#eaebee] rounded-[8px] text-base sm:text-sm text-[#000000] placeholder:text-[#808080] focus:outline-none focus:border-[#121212] focus:bg-white transition-colors resize-none"
                     />
                   </div>
                 </div>
               </div>
 
               {error && (
-                <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-xl px-3.5 py-2.5">
+                <p className="text-[13px] text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-[8px] px-4 py-3">
                   {error}
                 </p>
               )}
             </div>
 
-            <div className="px-5 sm:px-6 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#e8e2d8] bg-[#fcfaf7] space-y-2.5">
+            <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#eaebee] bg-[#faf8fd] space-y-2.5">
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[48px] py-3.5 px-4 bg-[#111111] hover:bg-[#2a2a2a] active:scale-[0.99] disabled:opacity-60 text-white text-xs font-medium uppercase tracking-widest rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[48px] py-3.5 px-5 bg-[#121212] hover:bg-[#292929] active:scale-[0.99] disabled:opacity-60 text-white text-sm font-medium rounded-[12px] shadow-pixso-btn transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? (
                   <>
@@ -742,24 +738,24 @@ export function CheckoutModal({
                   </>
                 ) : (
                   <>
-                    <Lock className="w-3.5 h-3.5 text-[#d4b483]" />
+                    <Lock className="w-4 h-4" />
                     <span>Pagar de forma segura · {formatMXN(totals.total)}</span>
                   </>
                 )}
               </button>
 
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-[#66615a]">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#666666]">
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#97783f]" />
+                  <ShieldCheck className="w-4 h-4 text-[#121212]" />
                   <span>Tarjeta, Apple Pay, Google Pay u OXXO vía Stripe</span>
                 </span>
                 <a
                   href={supportUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[#15803d] hover:underline font-medium"
+                  className="inline-flex items-center gap-1.5 text-[#000000] hover:underline font-medium"
                 >
-                  <Headphones className="w-3.5 h-3.5" />
+                  <Headphones className="w-3.5 h-3.5 text-[#15803d]" />
                   <span>Soporte por WhatsApp</span>
                 </a>
               </div>

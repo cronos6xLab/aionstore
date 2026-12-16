@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Minus, Plus, Search, ShoppingBag, X } from 'lucide-react';
+import { Check, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react';
 import { formatMXN } from '../../lib/pricing';
 import type { Aroma, BodyCareProduct, CartItem } from '../../types';
 import { SafeImage } from '../SafeImage';
@@ -24,14 +24,23 @@ export function BodyCareSection({
 
   const [selectedProduct, setSelectedProduct] = useState<BodyCareProduct | null>(null);
   const [selectedAroma, setSelectedAroma] = useState<Aroma | null>(null);
+  const [selectedFamily, setSelectedFamily] = useState<string>('Todos');
   const [search, setSearch] = useState('');
   const [qty, setQty] = useState(1);
+
+  const families = useMemo(() => {
+    const unique = Array.from(
+      new Set(aromas.filter((a) => a.available).map((a) => a.familia).filter(Boolean))
+    ).sort((a, b) => a.localeCompare(b, 'es'));
+    return ['Todos', ...unique];
+  }, [aromas]);
 
   const filteredAromas = useMemo(() => {
     const q = search.trim().toLowerCase();
     return aromas
       .filter((a) => a.available)
       .filter((a) => {
+        if (selectedFamily !== 'Todos' && a.familia !== selectedFamily) return false;
         if (!q) return true;
         return (
           a.codigo.toLowerCase().includes(q) ||
@@ -40,11 +49,12 @@ export function BodyCareSection({
           a.familia.toLowerCase().includes(q)
         );
       });
-  }, [aromas, search]);
+  }, [aromas, search, selectedFamily]);
 
   const openModal = (product: BodyCareProduct) => {
     setSelectedProduct(product);
     setSelectedAroma(null);
+    setSelectedFamily('Todos');
     setSearch('');
     setQty(1);
   };
@@ -71,63 +81,63 @@ export function BodyCareSection({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-12 pb-16">
-      <div className="max-w-2xl mb-6 sm:mb-8">
-        <p className="text-xs uppercase tracking-[0.2em] text-[#97783f] font-medium mb-1.5">
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-14 pb-20">
+      <div className="max-w-2xl mb-8 sm:mb-10">
+        <p className="text-sm font-medium text-[#666666] mb-2">
           Línea Botánica Personalizable
         </p>
-        <h2 className="font-serif text-3xl sm:text-4xl text-[#111111] mb-2">
+        <h1 className="text-3xl sm:text-5xl font-bold text-[#000000] tracking-[-0.025em] leading-[1.1] mb-3">
           Cuidado Corporal Orgánico
-        </h2>
-        <p className="text-sm text-[#66615a] leading-relaxed">
-          Fórmulas nutritivas elaboradas para acompañar y prolongar la estela de tu fragancia favorita. Toca cualquier producto para perfumarlo con tu aroma preferido.
+        </h1>
+        <p className="text-base text-[#4d4d4d] leading-relaxed">
+          Fórmulas nutritivas diseñadas para prolongar la estela de tu fragancia favorita. Toca cualquier producto para perfumarlo con el aroma que elijas.
         </p>
       </div>
 
       {activeProducts.length === 0 ? (
-        <div className="bg-white border border-[#e8e2d8] rounded-xl p-12 text-center">
-          <p className="text-sm text-[#66615a]">
+        <div className="bg-white rounded-[8px] shadow-pixso-card p-12 text-center">
+          <p className="text-sm text-[#666666]">
             No hay productos de cuidado corporal activos en este momento.
           </p>
         </div>
       ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-5">
           {activeProducts.map((product) => (
             <div
               key={product.id}
               onClick={() => openModal(product)}
-              className="group bg-white border border-[#e8e2d8] rounded-xl overflow-hidden flex flex-col justify-between transition-all hover:border-[#b8975a] active:scale-[0.99] cursor-pointer"
+              className="group bg-white rounded-[8px] shadow-pixso-card overflow-hidden flex flex-col justify-between transition-all hover:ring-1 hover:ring-[#999999] active:scale-[0.99] cursor-pointer"
             >
               <div>
-                <div className="aspect-square w-full overflow-hidden bg-[#f3efe8]">
+                <div className="aspect-square w-full overflow-hidden bg-[#f9f9fa]">
                   <SafeImage
                     src={product.image}
                     alt={product.name}
                     className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                   />
                 </div>
-                <div className="p-3 sm:p-5">
-                  <h3 className="font-serif text-lg sm:text-xl text-[#111111] font-medium leading-snug mb-1 line-clamp-2">
+                <div className="p-4">
+                  <h3 className="text-base font-semibold text-[#000000] leading-snug mb-1 line-clamp-2">
                     {product.name}
                   </h3>
                   {product.description && (
-                    <p className="text-[11px] sm:text-xs text-[#66615a] leading-relaxed line-clamp-2 mb-2.5 sm:mb-3">
+                    <p className="text-sm text-[#666666] leading-snug line-clamp-2 mb-3">
                       {product.description}
                     </p>
                   )}
-                  <div className="text-sm sm:text-base font-semibold text-[#97783f] tabular-nums">
+                  <div className="text-base font-bold text-[#000000] tabular-nums">
                     {formatMXN(product.price)}
                   </div>
                 </div>
               </div>
-              <div className="px-3 pb-3 sm:px-5 sm:pb-5">
+              <div className="px-4 pb-4">
                 <button
                   type="button"
                   onClick={(e) => {
                     e.stopPropagation();
                     openModal(product);
                   }}
-                  className="w-full min-h-[42px] py-2.5 px-3 bg-[#111111] text-white text-[11px] sm:text-xs font-medium uppercase tracking-wider sm:tracking-widest rounded-lg hover:bg-[#2a2a2a] transition-colors cursor-pointer"
+                  className="w-full min-h-[42px] py-2.5 px-4 bg-[#121212] text-white text-sm font-medium rounded-[12px] shadow-pixso-btn hover:bg-[#292929] transition-colors cursor-pointer"
                 >
                   Elegir aroma
                 </button>
@@ -137,24 +147,26 @@ export function BodyCareSection({
         </div>
       )}
 
-      {/* Body Care Aroma Selection Bottom Sheet / Modal */}
+      {/* Body Care Aroma Selection Modal */}
       {selectedProduct && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
           onClick={() => setSelectedProduct(null)}
         >
           <div
-            className="bg-white w-full sm:max-w-lg rounded-t-3xl sm:rounded-2xl max-h-[92dvh] flex flex-col overflow-hidden border border-[#e8e2d8]"
+            className="bg-white w-full sm:max-w-lg rounded-t-[18px] sm:rounded-[12px] max-h-[92dvh] flex flex-col overflow-hidden shadow-pixso-card border border-[#eaebee]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center">
-              <span className="w-10 h-1.5 rounded-full bg-[#dfd8cc]" aria-hidden="true" />
+              <span className="w-10 h-1.5 rounded-[4px] bg-[#eaebee]" aria-hidden="true" />
             </div>
 
-            <div className="flex items-center justify-between px-5 sm:px-6 py-3.5 sm:py-4 border-b border-[#e8e2d8]">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[#eaebee]">
               <div className="min-w-0 pr-3">
-                <h3 className="font-serif text-2xl text-[#111111]">Personalizar aroma</h3>
-                <p className="text-xs text-[#66615a] truncate">
+                <h3 className="text-xl font-semibold text-[#000000] tracking-tight">
+                  Personalizar aroma
+                </h3>
+                <p className="text-sm text-[#666666] truncate mt-0.5">
                   {selectedProduct.name} · {formatMXN(selectedProduct.price)} c/u
                 </p>
               </div>
@@ -162,7 +174,7 @@ export function BodyCareSection({
                 type="button"
                 onClick={() => setSelectedProduct(null)}
                 aria-label="Cerrar"
-                className="w-10 h-10 rounded-full bg-[#f5f2ec] flex items-center justify-center text-[#111111] hover:bg-[#e8e2d8] cursor-pointer shrink-0"
+                className="w-10 h-10 rounded-[8px] border border-[#eaebee] text-[#333333] hover:border-[#999999] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -170,17 +182,17 @@ export function BodyCareSection({
 
             <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
               {selectedAroma && (
-                <div className="flex items-center justify-between gap-3 bg-[#111111] text-white rounded-xl px-4 py-3">
+                <div className="flex items-center justify-between gap-3 bg-[#cfe7ed] text-[#000000] rounded-[8px] px-4 py-3">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-mono text-[#d4b483]">
+                    <div className="text-xs font-mono text-[#333333]">
                       {selectedAroma.codigo} · {selectedAroma.brand}
                     </div>
-                    <div className="text-sm font-medium truncate">{selectedAroma.nombre}</div>
+                    <div className="text-sm font-semibold truncate">{selectedAroma.nombre}</div>
                   </div>
                   <button
                     type="button"
                     onClick={() => setSelectedAroma(null)}
-                    className="text-xs text-white/75 hover:text-white underline shrink-0 py-1 px-2 cursor-pointer"
+                    className="text-xs font-medium text-[#000000] underline shrink-0 py-1 px-2 cursor-pointer"
                   >
                     Cambiar
                   </button>
@@ -188,29 +200,49 @@ export function BodyCareSection({
               )}
 
               <div className="relative">
-                <Search className="w-4 h-4 text-[#66615a] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#808080] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Buscar aroma por código, nombre o marca..."
-                  className="w-full min-h-[46px] pl-10 pr-10 py-2.5 bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl text-base sm:text-sm focus:outline-none focus:border-[#111111] focus:bg-white"
+                  className="w-full min-h-[46px] pl-10 pr-10 py-2.5 bg-[#f9f9fa] border border-[#eaebee] rounded-[8px] text-base sm:text-sm text-[#000000] placeholder:text-[#808080] focus:outline-none focus:border-[#121212] focus:bg-white"
                 />
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
                     aria-label="Limpiar búsqueda"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#66615a] hover:text-[#111111] cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#808080] hover:text-[#000000] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
                 )}
               </div>
 
-              <div className="max-h-60 overflow-y-auto divide-y divide-[#f0ebe2] border border-[#e8e2d8] rounded-xl">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                {families.map((fam) => {
+                  const active = selectedFamily === fam;
+                  return (
+                    <button
+                      key={fam}
+                      type="button"
+                      onClick={() => setSelectedFamily(fam)}
+                      className={`min-h-[34px] px-3 py-1 rounded-[8px] text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer border ${
+                        active
+                          ? 'bg-[#121212] border-[#121212] text-white'
+                          : 'bg-[#f9f9fa] border-[#eaebee] text-[#333333] hover:border-[#999999]'
+                      }`}
+                    >
+                      {fam}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="max-h-60 overflow-y-auto divide-y divide-[#eaebee] border border-[#eaebee] rounded-[8px] bg-white">
                 {filteredAromas.length === 0 ? (
-                  <p className="p-4 text-xs text-[#66615a] text-center">
+                  <p className="p-4 text-sm text-[#666666] text-center">
                     Sin resultados para tu búsqueda.
                   </p>
                 ) : (
@@ -222,23 +254,26 @@ export function BodyCareSection({
                         type="button"
                         onClick={() => setSelectedAroma(a)}
                         className={`w-full min-h-[54px] px-4 py-3 text-left flex items-center justify-between gap-3 transition-colors cursor-pointer ${
-                          active ? 'bg-[#fffdf8]' : 'hover:bg-[#fcfaf7]'
+                          active ? 'bg-[#cfe7ed]/55' : 'hover:bg-[#f9f9fa]'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-medium text-[#111111] truncate">
+                          <div className="text-sm font-semibold text-[#000000] truncate">
                             {a.nombre}
                           </div>
-                          <div className="text-xs text-[#66615a] truncate">
-                            <span className="font-mono">{a.codigo}</span> · {a.brand} · {a.familia}
+                          <div className="text-xs text-[#666666] truncate">
+                            <span className="font-mono text-[#333333]">{a.codigo}</span> · {a.brand} · {a.familia}
                           </div>
                         </div>
-                        <span
-                          className={`text-xs font-medium shrink-0 ${
-                            active ? 'text-[#111111]' : 'text-[#97783f]'
-                          }`}
-                        >
-                          {active ? 'Elegido ✓' : 'Elegir'}
+                        <span className="text-xs font-semibold text-[#000000] shrink-0 inline-flex items-center gap-1">
+                          {active ? (
+                            <>
+                              <Check className="w-3.5 h-3.5" />
+                              <span>Elegido</span>
+                            </>
+                          ) : (
+                            'Elegir'
+                          )}
                         </span>
                       </button>
                     );
@@ -247,22 +282,24 @@ export function BodyCareSection({
               </div>
 
               <div className="flex items-center justify-between pt-1">
-                <span className="text-sm font-medium text-[#111111]">Cantidad</span>
-                <div className="inline-flex items-center border border-[#e8e2d8] rounded-xl overflow-hidden">
+                <span className="text-sm font-medium text-[#000000]">Cantidad</span>
+                <div className="inline-flex items-center border border-[#eaebee] rounded-[8px] overflow-hidden bg-white">
                   <button
                     type="button"
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
                     aria-label="Reducir cantidad"
-                    className="w-11 h-11 flex items-center justify-center hover:bg-[#f5f2ec] cursor-pointer"
+                    className="w-11 h-11 flex items-center justify-center text-[#000000] hover:bg-[#f9f9fa] cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
-                  <span className="w-10 text-center font-mono text-sm tabular-nums">{qty}</span>
+                  <span className="w-10 text-center font-mono text-sm text-[#000000] tabular-nums">
+                    {qty}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setQty((q) => q + 1)}
                     aria-label="Aumentar cantidad"
-                    className="w-11 h-11 flex items-center justify-center hover:bg-[#f5f2ec] cursor-pointer"
+                    className="w-11 h-11 flex items-center justify-center text-[#000000] hover:bg-[#f9f9fa] cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -270,17 +307,17 @@ export function BodyCareSection({
               </div>
             </div>
 
-            <div className="px-5 sm:px-6 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#e8e2d8] bg-[#fcfaf7] flex items-center justify-between gap-4">
+            <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#eaebee] bg-[#faf8fd] flex items-center justify-between gap-4">
               <div>
-                <div className="text-[11px] uppercase tracking-wider text-[#66615a]">Total</div>
-                <div className="font-serif text-2xl text-[#111111] tabular-nums">
+                <div className="text-xs text-[#666666]">Total</div>
+                <div className="text-2xl font-bold text-[#000000] tabular-nums">
                   {formatMXN(selectedProduct.price * qty)}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={handleConfirm}
-                className="min-h-[48px] px-5 sm:px-6 py-3 bg-[#111111] text-white text-xs font-medium uppercase tracking-widest rounded-xl hover:bg-[#2a2a2a] active:scale-[0.99] transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                className="min-h-[48px] px-6 py-3 bg-[#121212] text-white text-sm font-medium rounded-[12px] shadow-pixso-btn hover:bg-[#292929] active:scale-[0.99] transition-all flex items-center gap-2 cursor-pointer whitespace-nowrap"
               >
                 <ShoppingBag className="w-4 h-4" />
                 <span>Añadir al carrito</span>

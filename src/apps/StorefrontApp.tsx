@@ -118,7 +118,6 @@ export default function StorefrontApp() {
             }
           }
         } catch {
-          // Fallback to stored pending summary if network transiently drops
           try {
             const raw = sessionStorage.getItem('aion_pending_checkout');
             if (raw && !cancelled) {
@@ -253,16 +252,16 @@ export default function StorefrontApp() {
   const whatsappSupportUrl = buildWhatsAppSupportUrl(config.whatsappNumber);
 
   return (
-    <div className="min-h-screen bg-[#fcfaf7] text-[#111111] flex flex-col">
-      {/* Slim Dismissible Announcement Bar (Non-sticky to preserve mobile viewport) */}
+    <div className="min-h-screen bg-[#faf8fd] text-[#000000] flex flex-col">
+      {/* Slim Dismissible Announcement Bar */}
       {showAnnouncement && config.announcements.length > 0 && (
-        <div className="bg-[#111111] text-white h-8 sm:h-9 flex items-center relative overflow-hidden border-b border-[#b8975a]/30">
+        <div className="bg-[#121212] text-white h-8 sm:h-9 flex items-center relative overflow-hidden">
           <div className="flex-1 overflow-hidden pr-9">
-            <div className="animate-marquee text-[10px] sm:text-[11px] tracking-[0.16em] uppercase">
+            <div className="animate-marquee text-xs font-medium tracking-normal">
               {[...config.announcements, ...config.announcements].map((text, idx) => (
                 <span key={idx} className="whitespace-nowrap px-8 sm:px-10 inline-flex items-center gap-5 sm:gap-6">
                   <span>{text}</span>
-                  <span className="text-[#b8975a]" aria-hidden="true">
+                  <span className="text-[#999999]" aria-hidden="true">
                     ·
                   </span>
                 </span>
@@ -273,32 +272,40 @@ export default function StorefrontApp() {
             type="button"
             onClick={() => setShowAnnouncement(false)}
             aria-label="Cerrar aviso"
-            className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-white/60 hover:text-white cursor-pointer"
+            className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#999999] hover:text-white cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Clean 3-Zone Customer Top Bar (56px compact on mobile, 64px desktop) */}
-      <header className="sticky top-0 z-30 bg-[#fcfaf7]/95 backdrop-blur-md border-b border-[#e8e2d8]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-4 sm:gap-8">
+      {/* Clean 3-Zone Top Bar — Flush with Paper (#faf8fd) canvas, no bottom border */}
+      <header className="sticky top-0 z-30 bg-[#faf8fd]/95 backdrop-blur-md">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[68px] flex items-center justify-between gap-6 sm:gap-8">
+          {/* Zone 1: Iris Sweep brand mark + Obsidian wordmark (1 line) */}
           <button
             type="button"
             onClick={() => setTab('perfumes')}
-            className="font-serif text-lg sm:text-2xl tracking-[0.2em] uppercase text-[#111111] whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] flex items-center"
+            className="inline-flex items-center gap-2.5 text-base sm:text-lg font-bold tracking-tight text-[#000000] whitespace-nowrap shrink-0 cursor-pointer min-h-[44px]"
           >
-            Aion Perfumes
+            <span
+              className="w-6 h-6 rounded-[6px] bg-iris-sweep inline-flex items-center justify-center text-white text-xs font-bold shrink-0"
+              aria-hidden="true"
+            >
+              A
+            </span>
+            <span>Aion Perfumes</span>
           </button>
 
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#66615a]">
+          {/* Zone 2: Ghost Nav Links (#3d3d3d, Figtree 500 14px, 8px hover wash) */}
+          <nav className="hidden md:flex items-center gap-1.5 text-sm font-medium text-[#3d3d3d]">
             <button
               type="button"
               onClick={() => setTab('perfumes')}
-              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+              className={`px-3 py-2 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === 'perfumes'
-                  ? 'text-[#111111] border-b border-[#111111]'
-                  : 'hover:text-[#111111]'
+                  ? 'bg-[#eaebee]/80 text-[#000000]'
+                  : 'hover:bg-[#eaebee]/60 hover:text-[#000000]'
               }`}
             >
               Perfumes
@@ -306,71 +313,64 @@ export default function StorefrontApp() {
             <button
               type="button"
               onClick={() => setTab('cuerpo')}
-              className={`whitespace-nowrap shrink-0 transition-colors cursor-pointer pb-0.5 ${
+              className={`px-3 py-2 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === 'cuerpo'
-                  ? 'text-[#111111] border-b border-[#111111]'
-                  : 'hover:text-[#111111]'
+                  ? 'bg-[#eaebee]/80 text-[#000000]'
+                  : 'hover:bg-[#eaebee]/60 hover:text-[#000000]'
               }`}
             >
               Cuidado Corporal
             </button>
             <a
               href="#resenas"
-              className="whitespace-nowrap shrink-0 hover:text-[#111111] transition-colors cursor-pointer"
+              className="px-3 py-2 rounded-[8px] whitespace-nowrap shrink-0 hover:bg-[#eaebee]/60 hover:text-[#000000] transition-colors cursor-pointer"
             >
               Reseñas
             </a>
             <button
               type="button"
               onClick={() => setInfoModal('availability')}
-              className="whitespace-nowrap shrink-0 hover:text-[#111111] transition-colors cursor-pointer"
+              className="px-3 py-2 rounded-[8px] whitespace-nowrap shrink-0 hover:bg-[#eaebee]/60 hover:text-[#000000] transition-colors cursor-pointer"
             >
               Disponibilidad
             </button>
             <button
               type="button"
               onClick={() => setInfoModal('legal')}
-              className="whitespace-nowrap shrink-0 hover:text-[#111111] transition-colors cursor-pointer"
+              className="px-3 py-2 rounded-[8px] whitespace-nowrap shrink-0 hover:bg-[#eaebee]/60 hover:text-[#000000] transition-colors cursor-pointer"
             >
               Aviso Legal
             </button>
           </nav>
 
-          <div className="flex items-center gap-2 shrink-0">
-            <a
-              href={whatsappSupportUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label="Soporte por WhatsApp"
-              className="min-h-[40px] px-2.5 sm:px-3 py-2 border border-[#e8e2d8] bg-white hover:border-[#1fa855] text-[#111111] text-xs font-medium rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Headphones className="w-4 h-4 text-[#1fa855]" />
-              <span className="hidden sm:inline">Soporte</span>
-            </a>
+          {/* Zone 3: Single Primary Action (Carbon #121212, 8px radius) */}
+          <div className="flex items-center shrink-0">
             <button
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`Abrir carrito (${cartItems.length} artículos)`}
-              className="min-h-[40px] px-3.5 sm:px-4 py-2 bg-[#111111] text-white text-xs font-medium uppercase tracking-widest rounded-lg hover:bg-[#2a2a2a] active:scale-[0.98] transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[40px] px-4 py-2 bg-[#121212] text-white text-sm font-medium rounded-[8px] shadow-pixso-btn hover:bg-[#292929] active:scale-[0.98] transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ShoppingBag className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              <ShoppingBag className="w-4 h-4 shrink-0" />
               <span>Carrito</span>
-              <span className="font-mono tabular-nums text-[#d4b483]">({cartItems.length})</span>
+              <span className="font-mono text-xs tabular-nums text-[#cfe7ed]">
+                {cartItems.length}
+              </span>
             </button>
           </div>
         </div>
       </header>
 
-      {/* Non-sticky Mobile Category Switcher (keeps sticky header minimal & touch-friendly) */}
-      <div className="md:hidden bg-[#fcfaf7] border-b border-[#efeae2] px-4 py-2.5">
-        <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#f5f2ec] rounded-xl border border-[#e8e2d8]">
+      {/* Mobile Category Switcher */}
+      <div className="md:hidden bg-[#faf8fd] px-4 pt-1 pb-3">
+        <div className="grid grid-cols-3 gap-1.5 p-1 bg-white rounded-[8px] border border-[#eaebee]">
           <button
             type="button"
             onClick={() => setTab('perfumes')}
-            className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`min-h-[40px] px-2.5 py-2 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'perfumes'
-                ? 'bg-[#111111] text-white shadow-xs'
-                : 'text-[#66615a] hover:text-[#111111]'
+                ? 'bg-[#121212] text-white'
+                : 'text-[#3d3d3d] hover:bg-[#f9f9fa]'
             }`}
           >
             Perfumes
@@ -378,14 +378,20 @@ export default function StorefrontApp() {
           <button
             type="button"
             onClick={() => setTab('cuerpo')}
-            className={`min-h-[40px] px-3 py-2 rounded-lg text-xs font-medium whitespace-nowrap transition-colors ${
+            className={`min-h-[40px] px-2.5 py-2 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'cuerpo'
-                ? 'bg-[#111111] text-white shadow-xs'
-                : 'text-[#66615a] hover:text-[#111111]'
+                ? 'bg-[#121212] text-white'
+                : 'text-[#3d3d3d] hover:bg-[#f9f9fa]'
             }`}
           >
-            Cuidado Corporal
+            Corporal
           </button>
+          <a
+            href="#resenas"
+            className="min-h-[40px] px-2.5 py-2 rounded-[6px] text-xs font-medium text-[#3d3d3d] hover:bg-[#f9f9fa] flex items-center justify-center whitespace-nowrap"
+          >
+            Reseñas
+          </a>
         </div>
       </div>
 
@@ -424,36 +430,43 @@ export default function StorefrontApp() {
         />
       </main>
 
-      {/* Customer-Only Footer */}
-      <footer className="border-t border-[#e8e2d8] bg-white py-8 px-4 sm:px-6 lg:px-8 mt-auto mb-16 lg:mb-0">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#66615a]">
-          <div>
-            <span className="font-serif text-base text-[#111111] tracking-widest uppercase mr-3">
-              Aion Perfumes
+      {/* Quiet Light Gallery Footer */}
+      <footer className="border-t border-[#eaebee] bg-[#faf8fd] py-10 px-4 sm:px-6 lg:px-8 mt-auto mb-16 lg:mb-0">
+        <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-[#666666]">
+          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3 gap-y-1">
+            <span className="inline-flex items-center gap-2 font-semibold text-[#000000]">
+              <span
+                className="w-5 h-5 rounded-[5px] bg-iris-sweep inline-flex items-center justify-center text-white text-[11px] font-bold"
+                aria-hidden="true"
+              >
+                A
+              </span>
+              <span>Aion Perfumes</span>
             </span>
+            <span className="text-[#999999]" aria-hidden="true">·</span>
             <span>Alta Concentración · Perfumería Boutique</span>
           </div>
-          <div className="flex flex-wrap items-center justify-center gap-5">
+          <div className="flex flex-wrap items-center justify-center gap-5 text-sm">
             <a
               href={whatsappSupportUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-[#15803d] font-medium hover:underline"
+              className="inline-flex items-center gap-1.5 text-[#000000] font-medium hover:underline"
             >
-              <Headphones className="w-3.5 h-3.5" />
+              <Headphones className="w-4 h-4 text-[#333333]" />
               <span>Soporte y Notificaciones WhatsApp</span>
             </a>
             <button
               type="button"
               onClick={() => setInfoModal('legal')}
-              className="hover:text-[#111111] cursor-pointer"
+              className="hover:text-[#000000] transition-colors cursor-pointer"
             >
               Aviso Legal
             </button>
             <button
               type="button"
               onClick={() => setInfoModal('availability')}
-              className="hover:text-[#111111] cursor-pointer"
+              className="hover:text-[#000000] transition-colors cursor-pointer"
             >
               Disponibilidad
             </button>
@@ -509,26 +522,27 @@ export default function StorefrontApp() {
 
       {infoModal && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setInfoModal(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white max-w-md w-full rounded-2xl border border-[#e8e2d8] p-6"
+            className="bg-white max-w-md w-full rounded-[12px] border border-[#eaebee] shadow-pixso-card p-6"
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="font-serif text-2xl text-[#111111]">
+              <h3 className="text-xl font-semibold text-[#000000] tracking-tight">
                 {infoModal === 'legal' ? 'Aviso Legal' : 'Disponibilidad de Aromas'}
               </h3>
               <button
                 type="button"
                 onClick={() => setInfoModal(null)}
-                className="w-8 h-8 rounded-full bg-[#f5f2ec] flex items-center justify-center cursor-pointer"
+                aria-label="Cerrar"
+                className="w-9 h-9 rounded-[8px] border border-[#eaebee] text-[#333333] hover:border-[#999999] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-sm text-[#66615a] leading-relaxed">
+            <p className="text-sm text-[#4d4d4d] leading-relaxed">
               {infoModal === 'legal' ? config.legalNotice : config.availabilityNotice}
             </p>
           </div>
@@ -539,7 +553,7 @@ export default function StorefrontApp() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[100] bg-[#111111] text-white text-xs px-4 py-2.5 rounded-full shadow-xl whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
+          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[100] bg-[#121212] text-white text-sm font-medium px-4 py-2.5 rounded-[12px] shadow-pixso-btn whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
         >
           {toast}
         </div>
