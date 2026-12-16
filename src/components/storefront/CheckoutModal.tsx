@@ -181,39 +181,63 @@ export function CheckoutModal({
     setSubmitting(true);
     try {
       const couponCode = appliedCoupon?.code || '';
-      const resp = await fetch('/api/stripe/create-checkout-session', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          customer: validation.customer,
-          items,
-          couponCode,
-        }),
-      });
-
-      const data = await resp.json().catch(() => ({}));
-      if (!resp.ok || !data?.url || !data?.sessionId) {
+      let resp: Response;
+      try {
+        resp = await fetch('/api/stripe/create-checkout-session', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            customer: validation.customer,
+            items,
+            couponCode,
+          }),
+        });
+      } catch {
         setError(
-          data?.error ||
-            'No se pudo iniciar la pasarela de pago Stripe. Verifica tu conexión e inténtalo nuevamente.'
+          'No se pudo contactar al servidor de pagos. Verifica tu conexión a internet e inténtalo nuevamente.'
         );
         return;
       }
 
-      // Register the order in Firestore with server-verified totals and stripeSessionId
-      await createCustomerOrder({
-        folio: data.folio,
-        customer: data.customer || validation.customer,
-        items: data.items || items,
-        subtotal: data.totals?.subtotal ?? totals.subtotal,
-        discount: data.totals?.discount ?? totals.discount,
-        couponCode: data.couponCode ?? couponCode,
-        shippingCost: data.totals?.shippingCost ?? totals.shippingCost,
-        freeShipping: data.totals?.freeShipping ?? totals.freeShipping,
-        total: data.totals?.total ?? totals.total,
-        paymentMethod: 'stripe',
-        stripeSessionId: data.sessionId,
-      });
+      const contentType = resp.headers.get('content-type') || '';
+      const isJson = contentType.includes('application/json');
+      const data = isJson ? await resp.json().catch(() => null) : null;
+
+      if (!isJson || !data) {
+        setError(
+          `El servidor de pagos (/api/stripe) devolvió una respuesta no válida (HTTP ${resp.status}). Si desplegaste en Vercel, asegúrate de subir la carpeta /api y volver a desplegar con STRIPE_SECRET_KEY configurada.`
+        );
+        return;
+      }
+
+      if (!resp.ok || !data?.url || !data?.sessionId) {
+        setError(
+          typeof data?.error === 'string' && data.error.trim()
+            ? data.error
+            : `Stripe no pudo iniciar el cobro (HTTP ${resp.status}). Verifica tu configuración e inténtalo nuevamente.`
+        );
+        return;
+      }
+
+      // Register the order in Firestore with server-verified totals and stripeSessionId.
+      // Never block an already-created Stripe Checkout session if Firestore has a transient error.
+      try {
+        await createCustomerOrder({
+          folio: data.folio,
+          customer: data.customer || validation.customer,
+          items: data.items || items,
+          subtotal: data.totals?.subtotal ?? totals.subtotal,
+          discount: data.totals?.discount ?? totals.discount,
+          couponCode: data.couponCode ?? couponCode,
+          shippingCost: data.totals?.shippingCost ?? totals.shippingCost,
+          freeShipping: data.totals?.freeShipping ?? totals.freeShipping,
+          total: data.totals?.total ?? totals.total,
+          paymentMethod: 'stripe',
+          stripeSessionId: data.sessionId,
+        });
+      } catch (fsErr) {
+        console.error('Order Firestore save warning:', fsErr);
+      }
 
       // Save lightweight confirmation context in sessionStorage for return screen
       try {
@@ -252,11 +276,6 @@ export function CheckoutModal({
       } else {
         onNotify(`Pedido ${data.folio} listo para pagar en Stripe`);
       }
-    } catch (err) {
-      console.error(err);
-      setError(
-        'Ocurrió un error de conexión al preparar el pago con Stripe. Inténtalo nuevamente.'
-      );
     } finally {
       setSubmitting(false);
     }
@@ -270,9 +289,15 @@ export function CheckoutModal({
       const resp = await fetch(
         `/api/stripe/verify-session?session_id=${encodeURIComponent(pendingStripeSession.sessionId)}`
       );
-      const data = await resp.json();
-      if (!resp.ok) {
-        setError(data?.error || 'No se pudo verificar el estado del pago todavía.');
+      const contentType = resp.headers.get('content-type') || '';
+      const data = contentType.includes('application/json')
+        ? await resp.json().catch(() => null)
+        : null;
+      if (!resp.ok || !data) {
+        setError(
+          (typeof data?.error === 'string' && data.error) ||
+            'No se pudo verificar el estado del pago todavía.'
+        );
         return;
       }
       if (data.paymentStatus === 'pagado' || data.paymentStatus === 'oxxo_pendiente') {
