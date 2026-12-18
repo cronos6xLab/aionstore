@@ -43,20 +43,22 @@ export function PaymentResultModal({
 
     return (
       <div
-        className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+        className="fixed inset-0 z-50 bg-[#131316]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
         onClick={onClose}
       >
         <div
-          className="bg-white w-full sm:max-w-md rounded-t-[18px] sm:rounded-[12px] border border-[#eaebee] shadow-pixso-card overflow-hidden"
+          className="bg-white w-full sm:max-w-md rounded-t-[16px] sm:rounded-[16px] border border-[#d9d9de] shadow-clerk-modal overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-6 py-4 border-b border-[#eaebee] flex items-center justify-between">
-            <h3 className="text-xl font-semibold text-[#000000] tracking-tight">Pago no completado</h3>
+          <div className="px-6 py-4 border-b border-[#d9d9de] flex items-center justify-between">
+            <h3 className="text-lg font-semibold text-[#131316] tracking-[-0.015em]">
+              Pago no completado
+            </h3>
             <button
               type="button"
               onClick={onClose}
               aria-label="Cerrar"
-              className="w-9 h-9 rounded-[8px] border border-[#eaebee] text-[#666666] hover:text-[#000000] hover:border-[#999999] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-[6px] border border-[#d9d9de] text-[#5e5f6e] hover:text-[#131316] flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -66,10 +68,10 @@ export function PaymentResultModal({
               <AlertCircle className="w-6 h-6" />
             </div>
             <div>
-              <p className="text-sm font-semibold text-[#000000] mb-1">
+              <p className="text-sm font-semibold text-[#131316] mb-1">
                 No se realizó ningún cargo a tu cuenta
               </p>
-              <p className="text-[14px] text-[#666666] leading-relaxed">
+              <p className="text-sm text-[#5e5f6e] leading-relaxed">
                 Tu carrito sigue guardado exactamente como lo dejaste para que puedas intentar el pago nuevamente cuando gustes.
               </p>
             </div>
@@ -77,7 +79,7 @@ export function PaymentResultModal({
               <button
                 type="button"
                 onClick={onRetryCheckout}
-                className="w-full min-h-[46px] py-3 px-5 bg-[#121212] hover:bg-[#292929] text-white text-sm font-medium rounded-[12px] shadow-pixso-btn transition-colors cursor-pointer"
+                className="w-full min-h-[44px] py-2.5 px-5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet transition-colors cursor-pointer"
               >
                 Volver a intentar el pago
               </button>
@@ -85,7 +87,7 @@ export function PaymentResultModal({
                 href={supportUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[44px] py-2.5 px-4 bg-white border border-[#eaebee] text-[#333333] hover:text-[#000000] hover:border-[#999999] text-xs font-medium rounded-[12px] shadow-pixso-outline transition-colors flex items-center justify-center gap-1.5"
+                className="w-full min-h-[42px] py-2 px-4 bg-white border border-[#d9d9de] text-[#131316] hover:border-[#9394a1] text-xs font-medium rounded-[6px] shadow-clerk-outline transition-colors flex items-center justify-center gap-1.5"
               >
                 <Headphones className="w-4 h-4 text-[#15803d]" />
                 <span>¿Tuviste un problema? Soporte WhatsApp</span>
@@ -122,19 +124,19 @@ export function PaymentResultModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#131316]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white w-full sm:max-w-lg rounded-t-[18px] sm:rounded-[12px] max-h-[92dvh] flex flex-col overflow-hidden border border-[#eaebee] shadow-pixso-card"
+        className="bg-white w-full sm:max-w-lg rounded-t-[16px] sm:rounded-[16px] max-h-[92dvh] flex flex-col overflow-hidden border border-[#d9d9de] shadow-clerk-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[#eaebee] flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-[#d9d9de] flex items-center justify-between">
           <div>
-            <h3 className="text-xl font-semibold text-[#000000] tracking-tight">
+            <h3 className="text-lg font-semibold text-[#131316] tracking-[-0.015em]">
               {isPaid ? '¡Gracias por tu compra!' : 'Pedido reservado'}
             </h3>
-            <p className="text-[13px] text-[#666666]">
+            <p className="text-xs text-[#5e5f6e]">
               {isPaid
                 ? 'Tu pago fue confirmado correctamente por Stripe'
                 : 'Completa tu pago en OXXO para iniciar la preparación'}
@@ -144,7 +146,7 @@ export function PaymentResultModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="w-9 h-9 rounded-[8px] border border-[#eaebee] text-[#666666] hover:text-[#000000] hover:border-[#999999] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-[6px] border border-[#d9d9de] text-[#5e5f6e] hover:text-[#131316] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -170,23 +172,23 @@ export function PaymentResultModal({
             >
               {paymentStatusLabel}
             </div>
-            <div className="font-mono text-2xl font-bold text-[#000000] mt-1">
+            <div className="font-mono text-2xl font-bold text-[#131316] mt-1">
               {session.folio}
             </div>
-            <div className="text-sm font-medium text-[#4d4d4d] mt-1 tabular-nums">
+            <div className="text-sm font-medium text-[#5e5f6e] mt-1 tabular-nums">
               Total: {formatMXN(session.amountTotal)} {session.currency}
             </div>
           </div>
 
           {session.shippingAddress && (
-            <div className="bg-[#f9f9fa] border border-[#eaebee] rounded-[8px] p-4 text-[13px] space-y-1">
-              <div className="text-xs font-semibold text-[#333333] uppercase tracking-wide">
+            <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-4 text-xs space-y-1">
+              <div className="font-mono text-[11px] font-medium text-[#6c47ff] tracking-[0.06em] uppercase">
                 Dirección de entrega registrada
               </div>
               {session.customerName && (
-                <div className="font-semibold text-[#000000]">{session.customerName}</div>
+                <div className="font-semibold text-[#131316] text-sm">{session.customerName}</div>
               )}
-              <p className="text-[#4d4d4d] leading-relaxed">{session.shippingAddress}</p>
+              <p className="text-[#5e5f6e] leading-relaxed">{session.shippingAddress}</p>
             </div>
           )}
 
@@ -195,7 +197,7 @@ export function PaymentResultModal({
               href={session.oxxoVoucherUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-h-[46px] py-3 px-5 bg-[#121212] hover:bg-[#292929] text-white text-sm font-medium rounded-[12px] shadow-pixso-btn transition-colors flex items-center justify-center gap-2"
+              className="w-full min-h-[44px] py-2.5 px-5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet transition-colors flex items-center justify-center gap-2"
             >
               <Receipt className="w-4 h-4" />
               <span>Ver / Descargar ficha de pago OXXO</span>
@@ -203,14 +205,14 @@ export function PaymentResultModal({
             </a>
           )}
 
-          <div className="bg-[#cfe7ed] border border-[#b4d7e0] rounded-[12px] p-4 space-y-3">
+          <div className="bg-[#212126] bg-clerk-dark-radial text-white rounded-[16px] shadow-clerk-dark p-4 space-y-3">
             <div className="flex items-start gap-2.5">
-              <Bell className="w-4 h-4 text-[#121212] shrink-0 mt-0.5" />
-              <div className="text-[13px]">
-                <div className="font-semibold text-[#000000]">
+              <Bell className="w-4 h-4 text-[#5de3ff] shrink-0 mt-0.5" />
+              <div className="text-xs">
+                <div className="font-semibold text-white">
                   Notificaciones de envío por WhatsApp
                 </div>
-                <p className="text-[#333333] mt-0.5 leading-relaxed">
+                <p className="text-[#9394a1] mt-0.5 leading-relaxed">
                   Activa nuestra línea de WhatsApp para recibir confirmación de preparación, tu número de guía de paquetería y soporte directo.
                 </p>
               </div>
@@ -219,7 +221,7 @@ export function PaymentResultModal({
               href={whatsappNotifyUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="w-full min-h-[46px] py-3 px-4 bg-[#121212] hover:bg-[#292929] text-white text-sm font-medium rounded-[12px] shadow-pixso-btn transition-colors flex items-center justify-center gap-2"
+              className="w-full min-h-[42px] py-2.5 px-4 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet transition-colors flex items-center justify-center gap-2"
             >
               <span>Activar notificaciones por WhatsApp</span>
               <ExternalLink className="w-3.5 h-3.5" />
@@ -231,7 +233,7 @@ export function PaymentResultModal({
               href={supportUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-medium text-[#333333] hover:text-[#000000] hover:underline inline-flex items-center gap-1.5"
+              className="text-xs font-medium text-[#5e5f6e] hover:text-[#131316] hover:underline inline-flex items-center gap-1.5"
             >
               <Headphones className="w-3.5 h-3.5 text-[#15803d]" />
               <span>¿Necesitas corregir un dato? Soporte WhatsApp</span>
@@ -239,7 +241,7 @@ export function PaymentResultModal({
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#000000] underline cursor-pointer"
+              className="min-h-[38px] px-4 py-2 text-xs font-medium text-[#131316] underline cursor-pointer"
             >
               Volver a la tienda
             </button>

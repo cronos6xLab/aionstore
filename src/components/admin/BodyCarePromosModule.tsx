@@ -146,7 +146,7 @@ export function BodyCarePromosModule({
 
   return (
     <div className="space-y-6">
-      <div className="inline-flex p-1 bg-[#f5f2ec] border border-[#e8e2d8] rounded-xl">
+      <div className="inline-flex p-1 bg-white border border-[#d9d9de]/80 rounded-[8px] shadow-clerk-outline">
         {[
           { id: 'bodycare' as const, label: 'Cuidado Corporal' },
           { id: 'packages' as const, label: 'Paquetes Promocionales' },
@@ -156,10 +156,10 @@ export function BodyCarePromosModule({
             key={t.id}
             type="button"
             onClick={() => setSubTab(t.id)}
-            className={`px-4 py-2 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+            className={`px-4 py-2 rounded-[6px] text-xs font-medium cursor-pointer transition-colors ${
               subTab === t.id
-                ? 'bg-[#111111] text-white'
-                : 'text-[#66615a] hover:text-[#111111]'
+                ? 'bg-[#131316] text-white'
+                : 'text-[#5e5f6e] hover:text-[#131316]'
             }`}
           >
             {t.label}
@@ -169,11 +169,13 @@ export function BodyCarePromosModule({
 
       {/* SUBTAB 1: BODY CARE */}
       {subTab === 'bodycare' && (
-        <section className="bg-white border border-[#e8e2d8] rounded-xl p-6">
-          <div className="flex items-center justify-between gap-4 mb-5">
+        <section className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
             <div>
-              <h2 className="font-serif text-2xl text-[#111111]">Cuidado Corporal</h2>
-              <p className="text-xs text-[#66615a]">
+              <h2 className="text-2xl font-bold text-[#131316] tracking-[-0.025em]">
+                Cuidado Corporal
+              </h2>
+              <p className="text-xs text-[#5e5f6e] mt-0.5">
                 Ajusta precios, descripciones e imágenes de tu línea orgánica personalizable.
               </p>
             </div>
@@ -190,7 +192,7 @@ export function BodyCarePromosModule({
                   sortOrder: bodyCare.length + 1,
                 })
               }
-              className="px-4 py-2 bg-[#111111] text-white text-xs font-medium rounded-lg hover:bg-[#2a2a2a] inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-[#6c47ff] text-white text-xs font-medium rounded-[6px] hover:bg-[#5b38eb] shadow-clerk-violet inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>Nuevo producto</span>
@@ -201,29 +203,31 @@ export function BodyCarePromosModule({
             {bodyCare.map((p) => (
               <div
                 key={p.id}
-                className={`border rounded-xl p-4 flex flex-col justify-between ${
-                  p.active ? 'border-[#e8e2d8] bg-[#fcfaf7]' : 'border-[#ece7df] opacity-65'
+                className={`border rounded-[12px] p-4 flex flex-col justify-between transition-colors ${
+                  p.active
+                    ? 'border-[#d9d9de]/80 bg-[#f7f7f8]/70 hover:bg-[#f7f7f8]'
+                    : 'border-[#eeeef0] bg-[#f7f7f8]/40 opacity-65'
                 }`}
               >
                 <div className="flex gap-3">
-                  <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#f0ebe2] shrink-0">
+                  <div className="w-16 h-16 rounded-[8px] overflow-hidden bg-white border border-[#eeeef0] shrink-0">
                     <SafeImage src={p.image} alt={p.name} className="w-full h-full object-cover" />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-[#111111] truncate">{p.name}</div>
-                    <div className="text-sm font-mono font-semibold text-[#97783f] tabular-nums">
+                    <div className="text-sm font-semibold text-[#131316] truncate">{p.name}</div>
+                    <div className="text-sm font-mono font-semibold text-[#6c47ff] tabular-nums mt-0.5">
                       {formatMXN(p.price)}
                     </div>
-                    <div className="text-[11px] text-[#66615a] mt-0.5">
+                    <div className="text-[11px] text-[#747686] mt-0.5">
                       {p.active ? 'Visible en tienda' : 'Oculto'}
                     </div>
                   </div>
                 </div>
-                <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#ebe5da]">
+                <div className="flex items-center justify-between mt-4 pt-3 border-t border-[#eeeef0]">
                   <button
                     type="button"
                     onClick={() => setEditingProduct(p)}
-                    className="text-xs font-medium text-[#111111] hover:text-[#97783f] cursor-pointer"
+                    className="text-xs font-medium text-[#131316] hover:text-[#6c47ff] cursor-pointer transition-colors"
                   >
                     Editar producto
                   </button>
@@ -231,7 +235,7 @@ export function BodyCarePromosModule({
                     type="button"
                     onClick={() => handleDeleteProduct(p.id)}
                     aria-label="Eliminar producto"
-                    className="text-[#66615a] hover:text-[#b91c1c] cursor-pointer"
+                    className="p-1 rounded-[6px] text-[#747686] hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -244,11 +248,13 @@ export function BodyCarePromosModule({
 
       {/* SUBTAB 2: PACKAGES */}
       {subTab === 'packages' && (
-        <section className="bg-white border border-[#e8e2d8] rounded-xl p-6 space-y-5">
-          <div className="flex items-center justify-between gap-4">
+        <section className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <h2 className="font-serif text-2xl text-[#111111]">Paquetes Promocionales</h2>
-              <p className="text-xs text-[#66615a]">
+              <h2 className="text-2xl font-bold text-[#131316] tracking-[-0.025em]">
+                Paquetes Promocionales
+              </h2>
+              <p className="text-xs text-[#5e5f6e] mt-0.5">
                 Configura las promociones de volumen disponibles para 30 ml y 100 ml.
               </p>
             </div>
@@ -256,7 +262,7 @@ export function BodyCarePromosModule({
               type="button"
               disabled={savingPackages}
               onClick={handleSavePackages}
-              className="px-4 py-2 bg-[#111111] text-white text-xs font-medium rounded-lg hover:bg-[#2a2a2a] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer"
+              className="px-4 py-2 bg-[#6c47ff] text-white text-xs font-medium rounded-[6px] hover:bg-[#5b38eb] shadow-clerk-violet disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
             >
               <Save className="w-3.5 h-3.5" />
               <span>{savingPackages ? 'Guardando...' : 'Guardar paquetes'}</span>
@@ -269,13 +275,13 @@ export function BodyCarePromosModule({
               return (
                 <div
                   key={size}
-                  className="border border-[#e8e2d8] rounded-xl p-5 bg-[#fcfaf7] space-y-4"
+                  className="border border-[#d9d9de]/80 rounded-[12px] p-5 bg-[#f7f7f8]/70 space-y-4"
                 >
                   <div className="flex items-center justify-between">
-                    <h3 className="font-serif text-xl text-[#111111]">
+                    <h3 className="text-base font-bold text-[#131316] tracking-[-0.015em]">
                       Paquete {size === '30ml' ? '30 ml' : '100 ml'}
                     </h3>
-                    <label className="inline-flex items-center gap-2 text-xs cursor-pointer">
+                    <label className="inline-flex items-center gap-2 text-xs font-medium text-[#131316] cursor-pointer">
                       <input
                         type="checkbox"
                         checked={pkg.active}
@@ -285,6 +291,7 @@ export function BodyCarePromosModule({
                             [size]: { ...pkg, active: e.target.checked },
                           })
                         }
+                        className="rounded accent-[#6c47ff]"
                       />
                       <span>Activo</span>
                     </label>
@@ -292,7 +299,9 @@ export function BodyCarePromosModule({
 
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium mb-1">Llevas (unidades)</label>
+                      <label className="block text-xs font-medium text-[#131316] mb-1">
+                        Llevas (unidades)
+                      </label>
                       <input
                         type="number"
                         min={2}
@@ -307,11 +316,13 @@ export function BodyCarePromosModule({
                             },
                           })
                         }
-                        className="w-full px-3 py-2 bg-white border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+                        className="w-full px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 transition-colors"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium mb-1">Pagas (unidades)</label>
+                      <label className="block text-xs font-medium text-[#131316] mb-1">
+                        Pagas (unidades)
+                      </label>
                       <input
                         type="number"
                         min={1}
@@ -326,13 +337,15 @@ export function BodyCarePromosModule({
                             },
                           })
                         }
-                        className="w-full px-3 py-2 bg-white border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+                        className="w-full px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 transition-colors"
                       />
                     </div>
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium mb-1">Etiqueta promocional</label>
+                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                      Etiqueta promocional
+                    </label>
                     <input
                       type="text"
                       maxLength={30}
@@ -343,11 +356,11 @@ export function BodyCarePromosModule({
                           [size]: { ...pkg, badge: e.target.value },
                         })
                       }
-                      className="w-full px-3 py-2 bg-white border border-[#e8e2d8] rounded-lg text-sm"
+                      className="w-full px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 transition-colors"
                     />
                   </div>
 
-                  <label className="flex items-center gap-2 text-xs cursor-pointer">
+                  <label className="flex items-center gap-2 text-xs text-[#131316] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={pkg.freeShipping}
@@ -357,6 +370,7 @@ export function BodyCarePromosModule({
                           [size]: { ...pkg, freeShipping: e.target.checked },
                         })
                       }
+                      className="rounded accent-[#6c47ff]"
                     />
                     <span>Incluye envío gratis automáticamente</span>
                   </label>
@@ -372,14 +386,14 @@ export function BodyCarePromosModule({
         <div className="space-y-6">
           <form
             onSubmit={handleCreateCoupon}
-            className="bg-white border border-[#e8e2d8] rounded-xl p-6"
+            className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6"
           >
-            <h2 className="font-serif text-2xl text-[#111111] mb-4">
+            <h2 className="text-2xl font-bold text-[#131316] tracking-[-0.025em] mb-4">
               Crear o actualizar código promocional
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
               <div>
-                <label className="block text-xs font-medium mb-1">Código *</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">Código *</label>
                 <input
                   type="text"
                   required
@@ -387,22 +401,22 @@ export function BodyCarePromosModule({
                   value={newCode}
                   onChange={(e) => setNewCode(e.target.value.toUpperCase())}
                   placeholder="VERANO15"
-                  className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg font-mono text-sm uppercase"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm uppercase text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Tipo</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">Tipo</label>
                 <select
                   value={newType}
                   onChange={(e) => setNewType(e.target.value as 'percent' | 'fixed')}
-                  className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-sm"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 >
                   <option value="percent">Porcentaje (%)</option>
                   <option value="fixed">Monto fijo ($ MXN)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Valor *</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">Valor *</label>
                 <input
                   type="number"
                   required
@@ -410,18 +424,20 @@ export function BodyCarePromosModule({
                   max={newType === 'percent' ? 100 : 50000}
                   value={newDiscount}
                   onChange={(e) => setNewDiscount(Number(e.target.value) || 1)}
-                  className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Descripción</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">
+                  Descripción
+                </label>
                 <input
                   type="text"
                   maxLength={120}
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="10% de descuento"
-                  className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-sm"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 />
               </div>
             </div>
@@ -429,60 +445,63 @@ export function BodyCarePromosModule({
               <button
                 type="submit"
                 disabled={savingCoupon}
-                className="px-5 py-2 bg-[#111111] text-white text-xs font-medium rounded-lg hover:bg-[#2a2a2a] disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2 bg-[#6c47ff] text-white text-xs font-medium rounded-[6px] hover:bg-[#5b38eb] shadow-clerk-violet disabled:opacity-50 cursor-pointer transition-colors"
               >
                 {savingCoupon ? 'Guardando...' : 'Guardar cupón'}
               </button>
             </div>
           </form>
 
-          <div className="bg-white border border-[#e8e2d8] rounded-xl overflow-hidden">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[#e8e2d8] bg-[#faf8f4] text-[11px] uppercase tracking-wider text-[#66615a]">
-                  <th className="py-3 px-4 font-medium">Código</th>
-                  <th className="py-3 px-4 font-medium">Descuento</th>
-                  <th className="py-3 px-4 font-medium">Descripción</th>
-                  <th className="py-3 px-4 font-medium">Estado</th>
-                  <th className="py-3 px-4 font-medium text-right">Eliminar</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#f0ebe2] text-sm">
-                {promoCodes.map((c) => (
-                  <tr key={c.id} className="hover:bg-[#fcfaf7]">
-                    <td className="py-3 px-4 font-mono text-xs font-semibold text-[#111111]">
-                      {c.code}
-                    </td>
-                    <td className="py-3 px-4 font-mono text-xs tabular-nums">
-                      {c.type === 'percent' ? `${c.discount}%` : formatMXN(c.discount)}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-[#66615a]">{c.description}</td>
-                    <td className="py-3 px-4">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleCoupon(c)}
-                        className={`px-2.5 py-1 rounded text-[11px] font-medium border cursor-pointer ${
-                          c.active
-                            ? 'bg-[#f0fdf4] text-[#15803d] border-[#bbf7d0]'
-                            : 'bg-[#f5f2ec] text-[#66615a] border-[#e8e2d8]'
-                        }`}
-                      >
-                        {c.active ? 'Activo' : 'Inactivo'}
-                      </button>
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteCoupon(c.id)}
-                        className="text-[#66615a] hover:text-[#b91c1c] cursor-pointer"
-                      >
-                        <Trash2 className="w-4 h-4 inline" />
-                      </button>
-                    </td>
+          <div className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[#eeeef0] bg-[#f7f7f8]/80 font-mono text-[11px] uppercase tracking-[0.06em] text-[#747686]">
+                    <th className="py-3 px-4 font-medium">Código</th>
+                    <th className="py-3 px-4 font-medium">Descuento</th>
+                    <th className="py-3 px-4 font-medium">Descripción</th>
+                    <th className="py-3 px-4 font-medium">Estado</th>
+                    <th className="py-3 px-4 font-medium text-right">Eliminar</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-[#eeeef0] text-sm">
+                  {promoCodes.map((c) => (
+                    <tr key={c.id} className="hover:bg-[#f7f7f8]/60 transition-colors">
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-[#131316]">
+                        {c.code}
+                      </td>
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-[#6c47ff] tabular-nums">
+                        {c.type === 'percent' ? `${c.discount}%` : formatMXN(c.discount)}
+                      </td>
+                      <td className="py-3 px-4 text-xs text-[#5e5f6e]">{c.description}</td>
+                      <td className="py-3 px-4">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCoupon(c)}
+                          className={`px-2.5 py-1 rounded-[6px] text-[11px] font-medium border cursor-pointer transition-colors ${
+                            c.active
+                              ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100/70'
+                              : 'bg-[#f7f7f8] text-[#5e5f6e] border-[#d9d9de] hover:bg-[#eeeef0]'
+                          }`}
+                        >
+                          {c.active ? 'Activo' : 'Inactivo'}
+                        </button>
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCoupon(c.id)}
+                          aria-label="Eliminar cupón"
+                          className="p-1.5 rounded-[6px] text-[#747686] hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
+                        >
+                          <Trash2 className="w-4 h-4 inline" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       )}
@@ -490,27 +509,29 @@ export function BodyCarePromosModule({
       {/* Body Care Edit Modal */}
       {editingProduct && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#131316]/55 backdrop-blur-[2px] flex items-center justify-center p-4"
           onClick={() => setEditingProduct(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white w-full max-w-md rounded-2xl border border-[#e8e2d8] overflow-hidden"
+            className="bg-white w-full max-w-md rounded-[16px] border border-[#d9d9de]/80 shadow-clerk-modal overflow-hidden"
           >
-            <div className="px-6 py-4 border-b border-[#e8e2d8]">
-              <h3 className="font-serif text-2xl text-[#111111]">Producto corporal</h3>
+            <div className="px-6 py-4 border-b border-[#eeeef0]">
+              <h3 className="text-lg font-bold text-[#131316] tracking-[-0.015em]">
+                Producto corporal
+              </h3>
             </div>
             <div className="p-6 space-y-4">
               <div className="flex items-center gap-4">
-                <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#f3efe8] border border-[#e8e2d8] shrink-0">
+                <div className="w-20 h-20 rounded-[12px] overflow-hidden bg-[#f7f7f8] border border-[#d9d9de]/80 shrink-0">
                   <SafeImage
                     src={editingProduct.image}
                     alt={editingProduct.name || 'Producto'}
                     className="w-full h-full object-cover"
                   />
                 </div>
-                <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#f5f2ec] border border-[#e8e2d8] rounded-lg text-xs font-medium cursor-pointer hover:bg-[#ece6db]">
-                  <ImagePlus className="w-3.5 h-3.5" />
+                <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] text-xs font-medium text-[#131316] shadow-clerk-outline cursor-pointer hover:bg-[#f7f7f8] transition-colors">
+                  <ImagePlus className="w-3.5 h-3.5 text-[#6c47ff]" />
                   <span>Subir foto</span>
                   <input
                     type="file"
@@ -521,18 +542,20 @@ export function BodyCarePromosModule({
                 </label>
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">URL de imagen</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">
+                  URL de imagen
+                </label>
                 <input
                   type="text"
                   value={editingProduct.image}
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, image: e.target.value })
                   }
-                  className="w-full px-3 py-2 border border-[#e8e2d8] rounded-lg text-xs font-mono"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-xs font-mono text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Nombre *</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">Nombre *</label>
                 <input
                   type="text"
                   maxLength={120}
@@ -540,11 +563,13 @@ export function BodyCarePromosModule({
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, name: e.target.value })
                   }
-                  className="w-full px-3 py-2 border border-[#e8e2d8] rounded-lg text-sm"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium mb-1">Descripción</label>
+                <label className="block text-xs font-medium text-[#131316] mb-1">
+                  Descripción
+                </label>
                 <textarea
                   rows={2}
                   maxLength={240}
@@ -552,12 +577,14 @@ export function BodyCarePromosModule({
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, description: e.target.value })
                   }
-                  className="w-full px-3 py-2 border border-[#e8e2d8] rounded-lg text-sm resize-none"
+                  className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white resize-none transition-colors"
                 />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium mb-1">Precio (MXN) *</label>
+                  <label className="block text-xs font-medium text-[#131316] mb-1">
+                    Precio (MXN) *
+                  </label>
                   <input
                     type="number"
                     min={0}
@@ -568,11 +595,11 @@ export function BodyCarePromosModule({
                         price: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full px-3 py-2 border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+                    className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium mb-1">Orden</label>
+                  <label className="block text-xs font-medium text-[#131316] mb-1">Orden</label>
                   <input
                     type="number"
                     min={0}
@@ -583,26 +610,27 @@ export function BodyCarePromosModule({
                         sortOrder: Math.max(0, Number(e.target.value) || 0),
                       })
                     }
-                    className="w-full px-3 py-2 border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+                    className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                   />
                 </div>
               </div>
-              <label className="flex items-center gap-2 text-xs cursor-pointer">
+              <label className="flex items-center gap-2 text-xs text-[#131316] cursor-pointer">
                 <input
                   type="checkbox"
                   checked={editingProduct.active}
                   onChange={(e) =>
                     setEditingProduct({ ...editingProduct, active: e.target.checked })
                   }
+                  className="rounded accent-[#6c47ff]"
                 />
                 <span>Visible en tienda</span>
               </label>
             </div>
-            <div className="px-6 py-4 border-t border-[#e8e2d8] bg-[#fcfaf7] flex justify-end gap-2">
+            <div className="px-6 py-4 border-t border-[#eeeef0] bg-[#f7f7f8]/70 flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => setEditingProduct(null)}
-                className="px-4 py-2 text-xs text-[#66615a] cursor-pointer"
+                className="px-4 py-2 bg-white border border-[#d9d9de] rounded-[6px] text-xs font-medium text-[#5e5f6e] hover:text-[#131316] shadow-clerk-outline cursor-pointer transition-colors"
               >
                 Cancelar
               </button>
@@ -610,7 +638,7 @@ export function BodyCarePromosModule({
                 type="button"
                 disabled={savingProduct}
                 onClick={handleSaveProduct}
-                className="px-5 py-2 bg-[#111111] text-white text-xs font-medium rounded-lg hover:bg-[#2a2a2a] disabled:opacity-50 cursor-pointer"
+                className="px-5 py-2 bg-[#6c47ff] text-white text-xs font-medium rounded-[6px] hover:bg-[#5b38eb] shadow-clerk-violet disabled:opacity-50 cursor-pointer transition-colors"
               >
                 {savingProduct ? 'Guardando...' : 'Guardar'}
               </button>

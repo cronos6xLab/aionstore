@@ -36,7 +36,7 @@ const PAYMENT_STATUS_META: Record<
 > = {
   pagado: { label: 'Pagado', style: 'text-[#15803d] bg-[#f0fdf4] border-[#bbf7d0]' },
   oxxo_pendiente: { label: 'OXXO pendiente', style: 'text-[#b45309] bg-[#fffbeb] border-[#fde68a]' },
-  pendiente_pago: { label: 'Sin pagar', style: 'text-[#66615a] bg-[#f5f2ec] border-[#e8e2d8]' },
+  pendiente_pago: { label: 'Sin pagar', style: 'text-[#5e5f6e] bg-[#f7f7f8] border-[#d9d9de]' },
   fallido: { label: 'Expirado / Fallido', style: 'text-[#b91c1c] bg-[#fef2f2] border-[#fecaca]' },
   reembolsado: { label: 'Reembolsado', style: 'text-[#6d28d9] bg-[#f5f3ff] border-[#ddd6fe]' },
 };
@@ -203,51 +203,51 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
 
   return (
     <div className="space-y-6">
-      {/* KPI Metrics Row */}
+      {/* KPI Metrics Row — Clerk Obsidian Dark Metric Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white border border-[#e8e2d8] rounded-xl p-5">
-          <div className="text-xs text-[#66615a] mb-1">Ingresos activos</div>
-          <div className="font-mono text-2xl font-semibold text-[#111111] tabular-nums">
+        <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white">
+          <div className="text-xs text-[#9394a1] mb-1.5">Ingresos activos</div>
+          <div className="font-mono text-2xl font-bold text-white tabular-nums tracking-[-0.02em]">
             {formatMXN(metrics.revenue)}
           </div>
-          <div className="text-[11px] text-[#66615a] mt-1">Sin pedidos cancelados</div>
+          <div className="text-[11px] text-[#9394a1] mt-1.5">Sin pedidos cancelados</div>
         </div>
-        <div className="bg-white border border-[#e8e2d8] rounded-xl p-5">
-          <div className="text-xs text-[#66615a] mb-1">Pedidos totales</div>
-          <div className="font-mono text-2xl font-semibold text-[#111111] tabular-nums">
+        <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white">
+          <div className="text-xs text-[#9394a1] mb-1.5">Pedidos totales</div>
+          <div className="font-mono text-2xl font-bold text-white tabular-nums tracking-[-0.02em]">
             {metrics.totalOrders}
           </div>
-          <div className="text-[11px] text-[#b45309] mt-1 tabular-nums">
+          <div className="text-[11px] text-[#5de3ff] font-mono mt-1.5 tabular-nums">
             {metrics.newCount} sin revisar
           </div>
         </div>
-        <div className="bg-white border border-[#e8e2d8] rounded-xl p-5">
-          <div className="text-xs text-[#66615a] mb-1">Ticket promedio</div>
-          <div className="font-mono text-2xl font-semibold text-[#111111] tabular-nums">
+        <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white">
+          <div className="text-xs text-[#9394a1] mb-1.5">Ticket promedio</div>
+          <div className="font-mono text-2xl font-bold text-white tabular-nums tracking-[-0.02em]">
             {formatMXN(metrics.avgTicket)}
           </div>
-          <div className="text-[11px] text-[#66615a] mt-1">Por pedido confirmado</div>
+          <div className="text-[11px] text-[#9394a1] mt-1.5">Por pedido confirmado</div>
         </div>
-        <div className="bg-white border border-[#e8e2d8] rounded-xl p-5">
-          <div className="text-xs text-[#66615a] mb-1">En proceso</div>
-          <div className="font-mono text-2xl font-semibold text-[#111111] tabular-nums">
+        <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white">
+          <div className="text-xs text-[#9394a1] mb-1.5">En proceso</div>
+          <div className="font-mono text-2xl font-bold text-white tabular-nums tracking-[-0.02em]">
             {metrics.pending}
           </div>
-          <div className="text-[11px] text-[#66615a] mt-1">Pendientes, confirmados o preparando</div>
+          <div className="text-[11px] text-[#9394a1] mt-1.5">Pendientes, confirmados o preparando</div>
         </div>
       </div>
 
       {/* Filters + Search */}
-      <div className="bg-white border border-[#e8e2d8] rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-[#e8e2d8] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card overflow-hidden">
+        <div className="p-4 border-b border-[#eeeef0] flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex items-center gap-1 overflow-x-auto pb-1 lg:pb-0">
             <button
               type="button"
               onClick={() => setStatusFilter('all')}
-              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer ${
+              className={`px-3 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                 statusFilter === 'all'
-                  ? 'bg-[#111111] text-white'
-                  : 'text-[#66615a] hover:bg-[#f5f2ec]'
+                  ? 'bg-[#131316] text-white'
+                  : 'text-[#5e5f6e] hover:bg-[#f7f7f8] hover:text-[#131316]'
               }`}
             >
               Todos ({orders.length})
@@ -259,10 +259,10 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                   key={opt.value}
                   type="button"
                   onClick={() => setStatusFilter(opt.value)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
                     statusFilter === opt.value
-                      ? 'bg-[#111111] text-white'
-                      : 'text-[#66615a] hover:bg-[#f5f2ec]'
+                      ? 'bg-[#131316] text-white'
+                      : 'text-[#5e5f6e] hover:bg-[#f7f7f8] hover:text-[#131316]'
                   }`}
                 >
                   {opt.label} ({count})
@@ -272,31 +272,31 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
           </div>
 
           <div className="relative w-full lg:w-72">
-            <Search className="w-4 h-4 text-[#66615a] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[#747686] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Buscar folio, cliente o teléfono..."
-              className="w-full pl-9 pr-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-xs focus:outline-none focus:border-[#111111] focus:bg-white"
+              className="w-full pl-9 pr-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-xs text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
             />
           </div>
         </div>
 
         {/* Orders Table */}
         {loading ? (
-          <div className="p-10 text-center text-xs text-[#66615a] flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin" />
+          <div className="p-10 text-center text-xs text-[#5e5f6e] flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-[#6c47ff]" />
             <span>Cargando pedidos...</span>
           </div>
         ) : filteredOrders.length === 0 ? (
           <div className="p-12 text-center">
-            <p className="text-sm font-medium text-[#111111] mb-1">
+            <p className="text-sm font-semibold text-[#131316] mb-1">
               {orders.length === 0
                 ? 'Aún no hay pedidos registrados'
                 : 'No hay pedidos que coincidan con el filtro'}
             </p>
-            <p className="text-xs text-[#66615a]">
+            <p className="text-xs text-[#5e5f6e]">
               {orders.length === 0
                 ? 'Cuando un cliente confirme un pedido en la tienda aparecerá aquí en tiempo real.'
                 : 'Prueba limpiando la búsqueda o seleccionando otro estado.'}
@@ -306,7 +306,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="border-b border-[#e8e2d8] bg-[#faf8f4] text-[11px] uppercase tracking-wider text-[#66615a]">
+                <tr className="border-b border-[#eeeef0] bg-[#f7f7f8] text-[11px] font-mono uppercase tracking-[0.06em] text-[#5e5f6e]">
                   <th className="py-3 px-4 font-medium">Folio</th>
                   <th className="py-3 px-4 font-medium">Fecha</th>
                   <th className="py-3 px-4 font-medium">Cliente</th>
@@ -316,7 +316,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                   <th className="py-3 px-4 font-medium text-right">Detalle</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#f0ebe2] text-sm">
+              <tbody className="divide-y divide-[#eeeef0] text-sm">
                 {filteredOrders.map((order) => {
                   const statusMeta = getStatusMeta(order.status);
                   const paymentMeta = order.paymentStatus
@@ -326,39 +326,39 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                     <tr
                       key={order.id}
                       onClick={() => openDetail(order)}
-                      className="hover:bg-[#fcfaf7] transition-colors cursor-pointer"
+                      className="hover:bg-[#f7f7f8]/70 transition-colors cursor-pointer"
                     >
-                      <td className="py-3 px-4 font-mono text-xs font-medium text-[#111111] whitespace-nowrap">
+                      <td className="py-3 px-4 font-mono text-xs font-semibold text-[#131316] whitespace-nowrap">
                         {order.folio}
                       </td>
-                      <td className="py-3 px-4 text-xs text-[#66615a] whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-4 text-xs text-[#5e5f6e] whitespace-nowrap tabular-nums">
                         {formatOrderDate(order.createdAt)}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="text-sm font-medium text-[#111111]">
+                        <div className="text-sm font-medium text-[#131316]">
                           {order.customerName}
                         </div>
-                        <div className="text-xs text-[#66615a] font-mono">
+                        <div className="text-xs text-[#5e5f6e] font-mono">
                           {order.customerPhone}
                         </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         {paymentMeta ? (
                           <span
-                            className={`inline-block px-2 py-0.5 text-[11px] font-medium border rounded ${paymentMeta.style}`}
+                            className={`inline-block px-2 py-0.5 text-[11px] font-medium border rounded-[6px] ${paymentMeta.style}`}
                           >
                             {paymentMeta.label}
                           </span>
                         ) : (
-                          <span className="text-xs text-[#66615a]">Manual</span>
+                          <span className="text-xs text-[#5e5f6e]">Manual</span>
                         )}
                       </td>
-                      <td className="py-3 px-4 text-right font-mono text-sm font-medium text-[#111111] whitespace-nowrap tabular-nums">
+                      <td className="py-3 px-4 text-right font-mono text-sm font-semibold text-[#131316] whitespace-nowrap tabular-nums">
                         {formatMXN(order.total)}
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <span
-                          className={`inline-block px-2.5 py-0.5 text-[11px] font-medium border rounded ${statusMeta.style}`}
+                          className={`inline-block px-2.5 py-0.5 text-[11px] font-medium border rounded-[6px] ${statusMeta.style}`}
                         >
                           {statusMeta.label}
                         </span>
@@ -370,7 +370,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                             e.stopPropagation();
                             openDetail(order);
                           }}
-                          className="inline-flex items-center gap-1 text-xs font-medium text-[#111111] hover:text-[#97783f] cursor-pointer"
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[#131316] hover:text-[#6c47ff] cursor-pointer"
                         >
                           <Eye className="w-3.5 h-3.5" />
                           <span>Ver</span>
@@ -388,26 +388,26 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
       {/* Order Detail Slide-Over Panel */}
       {selectedOrder && (
         <div
-          className="fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex justify-end"
+          className="fixed inset-0 z-50 bg-[#131316]/55 backdrop-blur-[2px] flex justify-end"
           onClick={() => setSelectedOrder(null)}
         >
           <div
-            className="w-full max-w-xl bg-white h-full flex flex-col shadow-2xl"
+            className="w-full max-w-xl bg-white h-full flex flex-col shadow-clerk-modal"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-6 py-4 border-b border-[#e8e2d8] flex items-center justify-between">
+            <div className="px-6 py-4 border-b border-[#eeeef0] flex items-center justify-between">
               <div>
-                <div className="font-mono text-sm font-semibold text-[#111111]">
+                <div className="font-mono text-sm font-semibold text-[#131316]">
                   {selectedOrder.folio}
                 </div>
-                <div className="text-xs text-[#66615a]">
+                <div className="text-xs text-[#5e5f6e]">
                   {formatOrderDate(selectedOrder.createdAt)}
                 </div>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedOrder(null)}
-                className="w-9 h-9 rounded-full bg-[#f5f2ec] flex items-center justify-center hover:bg-[#e8e2d8] cursor-pointer"
+                className="w-9 h-9 rounded-[8px] bg-[#f7f7f8] border border-[#d9d9de] flex items-center justify-center text-[#131316] hover:bg-[#eeeef0] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -415,59 +415,59 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
 
             <div className="flex-1 overflow-y-auto p-6 space-y-6">
               {/* Customer & Shipping Data */}
-              <div className="bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl p-4 space-y-2 text-xs">
+              <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-4 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2 mb-1">
-                  <span className="text-[11px] uppercase tracking-wider text-[#66615a] font-medium">
+                  <span className="text-[11px] font-mono uppercase tracking-[0.06em] text-[#5e5f6e] font-medium">
                     Datos del cliente y envío
                   </span>
                   <button
                     type="button"
                     onClick={() => handleCopyAddress(selectedOrder)}
-                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#97783f] hover:text-[#111111] cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-medium text-[#6c47ff] hover:underline cursor-pointer"
                   >
                     <Copy className="w-3 h-3" />
                     <span>Copiar envío</span>
                   </button>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#66615a]">Nombre</span>
-                  <span className="font-medium text-[#111111] text-right">{selectedOrder.customerName}</span>
+                  <span className="text-[#5e5f6e]">Nombre</span>
+                  <span className="font-medium text-[#131316] text-right">{selectedOrder.customerName}</span>
                 </div>
                 {selectedOrder.customerEmail && (
                   <div className="flex justify-between gap-4">
-                    <span className="text-[#66615a]">Correo</span>
-                    <span className="font-mono text-[#111111] text-right truncate">
+                    <span className="text-[#5e5f6e]">Correo</span>
+                    <span className="font-mono text-[#131316] text-right truncate">
                       {selectedOrder.customerEmail}
                     </span>
                   </div>
                 )}
                 <div className="flex justify-between gap-4">
-                  <span className="text-[#66615a]">Teléfono / WhatsApp</span>
-                  <span className="font-mono text-[#111111]">{selectedOrder.customerPhone}</span>
+                  <span className="text-[#5e5f6e]">Teléfono / WhatsApp</span>
+                  <span className="font-mono text-[#131316]">{selectedOrder.customerPhone}</span>
                 </div>
 
                 {selectedOrder.shippingAddress ? (
-                  <div className="pt-2 mt-2 border-t border-[#ece6db] space-y-1">
-                    <div className="text-[11px] font-medium text-[#97783f]">
+                  <div className="pt-2 mt-2 border-t border-[#d9d9de] space-y-1">
+                    <div className="text-[11px] font-medium text-[#6c47ff]">
                       Dirección verificada para paquetería
                     </div>
-                    <p className="text-[#111111]">
+                    <p className="text-[#131316]">
                       {selectedOrder.shippingAddress.street} #{selectedOrder.shippingAddress.exteriorNumber}
                       {selectedOrder.shippingAddress.interiorNumber
                         ? ` Int. ${selectedOrder.shippingAddress.interiorNumber}`
                         : ''}
                     </p>
-                    <p className="text-[#111111]">
+                    <p className="text-[#131316]">
                       Col. {selectedOrder.shippingAddress.neighborhood} · C.P.{' '}
                       <span className="font-mono font-medium">
                         {selectedOrder.shippingAddress.postalCode}
                       </span>
                     </p>
-                    <p className="text-[#111111]">
+                    <p className="text-[#131316]">
                       {selectedOrder.shippingAddress.city}, {selectedOrder.shippingAddress.state}
                     </p>
                     {selectedOrder.shippingAddress.references && (
-                      <p className="text-[#66615a]">
+                      <p className="text-[#5e5f6e]">
                         Ref: {selectedOrder.shippingAddress.references}
                       </p>
                     )}
@@ -475,8 +475,8 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                 ) : (
                   selectedOrder.customerAddress && (
                     <div className="flex justify-between gap-4">
-                      <span className="text-[#66615a] shrink-0">Dirección</span>
-                      <span className="text-[#111111] text-right">
+                      <span className="text-[#5e5f6e] shrink-0">Dirección</span>
+                      <span className="text-[#131316] text-right">
                         {selectedOrder.customerAddress}
                       </span>
                     </div>
@@ -484,30 +484,30 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                 )}
 
                 {selectedOrder.customerNotes && (
-                  <div className="pt-2 mt-2 border-t border-[#ece6db]">
-                    <span className="text-[#66615a] block mb-0.5">Notas del cliente:</span>
-                    <p className="text-[#111111]">{selectedOrder.customerNotes}</p>
+                  <div className="pt-2 mt-2 border-t border-[#d9d9de]">
+                    <span className="text-[#5e5f6e] block mb-0.5">Notas del cliente:</span>
+                    <p className="text-[#131316]">{selectedOrder.customerNotes}</p>
                   </div>
                 )}
               </div>
 
               {/* Stripe Payment Status Box */}
               {selectedOrder.stripeSessionId && (
-                <div className="bg-white border border-[#e8e2d8] rounded-xl p-4 flex items-center justify-between gap-3 text-xs">
+                <div className="bg-white border border-[#d9d9de] rounded-[12px] p-4 flex items-center justify-between gap-3 text-xs">
                   <div className="min-w-0">
-                    <div className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[#66615a] font-medium mb-1">
-                      <CreditCard className="w-3.5 h-3.5 text-[#97783f]" />
+                    <div className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.06em] text-[#5e5f6e] font-medium mb-1">
+                      <CreditCard className="w-3.5 h-3.5 text-[#6c47ff]" />
                       <span>Pago en línea (Stripe)</span>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
                       <span
-                        className={`inline-block px-2 py-0.5 text-[11px] font-medium border rounded ${
+                        className={`inline-block px-2 py-0.5 text-[11px] font-medium border rounded-[6px] ${
                           PAYMENT_STATUS_META[editPaymentStatus].style
                         }`}
                       >
                         {PAYMENT_STATUS_META[editPaymentStatus].label}
                       </span>
-                      <span className="font-mono text-[10px] text-[#66615a] truncate max-w-[180px]">
+                      <span className="font-mono text-[10px] text-[#747686] truncate max-w-[180px]">
                         {selectedOrder.stripeSessionId}
                       </span>
                     </div>
@@ -516,7 +516,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                     type="button"
                     disabled={syncingStripe}
                     onClick={handleVerifyStripeOrder}
-                    className="px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] hover:border-[#111111] rounded-lg text-xs font-medium text-[#111111] inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
+                    className="px-3 py-2 bg-white border border-[#d9d9de] hover:bg-[#f7f7f8] rounded-[6px] text-xs font-medium text-[#131316] shadow-clerk-outline inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${syncingStripe ? 'animate-spin' : ''}`} />
                     <span>Verificar en Stripe</span>
@@ -526,27 +526,27 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
 
               {/* Line Items Breakdown */}
               <div>
-                <div className="text-xs uppercase tracking-wider text-[#66615a] font-medium mb-3">
+                <div className="text-[11px] font-mono uppercase tracking-[0.06em] text-[#5e5f6e] font-medium mb-3">
                   Desglose del pedido ({selectedOrder.items.length})
                 </div>
-                <div className="divide-y divide-[#f0ebe2] border border-[#e8e2d8] rounded-xl overflow-hidden">
+                <div className="divide-y divide-[#eeeef0] border border-[#d9d9de] rounded-[12px] overflow-hidden">
                   {selectedOrder.items.map((item, idx) => (
                     <div key={item.id || idx} className="p-4 bg-white">
                       {item.type === 'individual' && (
                         <div className="flex justify-between gap-3">
                           <div>
-                            <div className="text-xs font-mono text-[#66615a]">
+                            <div className="text-xs font-mono text-[#5e5f6e]">
                               {item.aromaCodigo} · {item.aromaBrand}
                             </div>
-                            <div className="text-sm font-medium text-[#111111]">
+                            <div className="text-sm font-semibold text-[#131316]">
                               {item.aromaNombre}
                             </div>
-                            <div className="text-xs text-[#66615a] mt-0.5">
+                            <div className="text-xs text-[#5e5f6e] mt-0.5">
                               {item.modelName} · {item.concentrationLabel}
                               {item.withFeromonas ? ' · +Feromonas' : ''} · ×{item.quantity}
                             </div>
                           </div>
-                          <div className="font-mono text-sm font-medium text-[#111111] tabular-nums shrink-0">
+                          <div className="font-mono text-sm font-semibold text-[#131316] tabular-nums shrink-0">
                             {formatMXN(item.total)}
                           </div>
                         </div>
@@ -556,29 +556,29 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                         <div>
                           <div className="flex justify-between gap-3 mb-2">
                             <div>
-                              <div className="text-xs font-medium text-[#97783f]">
+                              <div className="text-xs font-medium text-[#6c47ff]">
                                 Paquete {item.required}×{item.payFor} ({item.volume})
                               </div>
-                              <div className="text-sm font-medium text-[#111111]">
+                              <div className="text-sm font-semibold text-[#131316]">
                                 {item.modelName} · {item.concentrationLabel}
                               </div>
                             </div>
-                            <div className="font-mono text-sm font-medium text-[#111111] tabular-nums shrink-0">
+                            <div className="font-mono text-sm font-semibold text-[#131316] tabular-nums shrink-0">
                               {formatMXN(item.total)}
                             </div>
                           </div>
-                          <div className="pl-3 border-l border-[#e8e2d8] space-y-1">
+                          <div className="pl-3 border-l-2 border-[#eeeef0] space-y-1">
                             {item.aromas.map((a) => (
                               <div
                                 key={a.codigo}
-                                className="flex justify-between text-xs text-[#66615a]"
+                                className="flex justify-between text-xs text-[#5e5f6e]"
                               >
                                 <span>
-                                  <span className="font-mono text-[#111111]">{a.codigo}</span>{' '}
+                                  <span className="font-mono text-[#131316]">{a.codigo}</span>{' '}
                                   {a.nombre}
                                   {a.withFeromonas ? ' (+Feromonas)' : ''}
                                 </span>
-                                <span className="font-mono text-[#111111]">×{a.quantity}</span>
+                                <span className="font-mono text-[#131316]">×{a.quantity}</span>
                               </div>
                             ))}
                           </div>
@@ -588,14 +588,14 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                       {item.type === 'bodycare' && (
                         <div className="flex justify-between gap-3">
                           <div>
-                            <div className="text-sm font-medium text-[#111111]">
+                            <div className="text-sm font-semibold text-[#131316]">
                               {item.productName}
                             </div>
-                            <div className="text-xs text-[#66615a]">
+                            <div className="text-xs text-[#5e5f6e]">
                               Aroma: [{item.aromaCodigo}] {item.aromaNombre} · ×{item.quantity}
                             </div>
                           </div>
-                          <div className="font-mono text-sm font-medium text-[#111111] tabular-nums shrink-0">
+                          <div className="font-mono text-sm font-semibold text-[#131316] tabular-nums shrink-0">
                             {formatMXN(item.total)}
                           </div>
                         </div>
@@ -606,10 +606,10 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
               </div>
 
               {/* Financial Summary */}
-              <div className="bg-[#fcfaf7] border border-[#e8e2d8] rounded-xl p-4 space-y-1.5 text-xs">
-                <div className="flex justify-between text-[#66615a]">
+              <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-4 space-y-1.5 text-xs">
+                <div className="flex justify-between text-[#5e5f6e]">
                   <span>Subtotal</span>
-                  <span className="font-mono text-[#111111] tabular-nums">
+                  <span className="font-mono text-[#131316] tabular-nums">
                     {formatMXN(selectedOrder.subtotal)}
                   </span>
                 </div>
@@ -621,13 +621,13 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                     </span>
                   </div>
                 )}
-                <div className="flex justify-between text-[#66615a]">
+                <div className="flex justify-between text-[#5e5f6e]">
                   <span>Envío</span>
-                  <span className="font-mono text-[#111111] tabular-nums">
+                  <span className="font-mono text-[#131316] tabular-nums">
                     {selectedOrder.freeShipping ? 'GRATIS' : formatMXN(selectedOrder.shippingCost)}
                   </span>
                 </div>
-                <div className="flex justify-between items-baseline pt-2 border-t border-[#e8e2d8] text-sm font-semibold text-[#111111]">
+                <div className="flex justify-between items-baseline pt-2 border-t border-[#d9d9de] text-sm font-semibold text-[#131316]">
                   <span>Total</span>
                   <span className="font-mono text-lg tabular-nums">
                     {formatMXN(selectedOrder.total)}
@@ -636,16 +636,16 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
               </div>
 
               {/* Admin Status & Internal Notes */}
-              <div className="space-y-3 pt-2 border-t border-[#e8e2d8]">
+              <div className="space-y-3 pt-2 border-t border-[#eeeef0]">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-[#111111] mb-1.5">
+                    <label className="block text-xs font-medium text-[#131316] mb-1.5">
                       Estado del pedido
                     </label>
                     <select
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value as OrderStatus)}
-                      className="w-full px-3 py-2.5 bg-white border border-[#e8e2d8] rounded-lg text-sm focus:outline-none focus:border-[#111111]"
+                      className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
                     >
                       {STATUS_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -657,13 +657,13 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
 
                   {(selectedOrder.paymentStatus || selectedOrder.stripeSessionId) && (
                     <div>
-                      <label className="block text-xs font-medium text-[#111111] mb-1.5">
+                      <label className="block text-xs font-medium text-[#131316] mb-1.5">
                         Estado del pago
                       </label>
                       <select
                         value={editPaymentStatus}
                         onChange={(e) => setEditPaymentStatus(e.target.value as PaymentStatus)}
-                        className="w-full px-3 py-2.5 bg-white border border-[#e8e2d8] rounded-lg text-sm focus:outline-none focus:border-[#111111]"
+                        className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
                       >
                         {(Object.keys(PAYMENT_STATUS_META) as PaymentStatus[]).map((ps) => (
                           <option key={ps} value={ps}>
@@ -676,7 +676,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#111111] mb-1.5">
+                  <label className="block text-xs font-medium text-[#131316] mb-1.5">
                     Notas internas / Número de guía (se incluye al notificar envío)
                   </label>
                   <textarea
@@ -685,19 +685,19 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
                     placeholder="Ej. Guía Estafeta #1234567890, comentarios internos..."
-                    className="w-full px-3 py-2 bg-white border border-[#e8e2d8] rounded-lg text-sm focus:outline-none focus:border-[#111111] resize-none"
+                    className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white resize-none"
                   />
                 </div>
               </div>
             </div>
 
-            <div className="px-6 py-4 border-t border-[#e8e2d8] bg-[#fcfaf7] space-y-2.5">
+            <div className="px-6 py-4 border-t border-[#eeeef0] bg-[#f7f7f8] space-y-2.5">
               <div className="flex gap-2">
                 <button
                   type="button"
                   disabled={saving}
                   onClick={handleSaveOrder}
-                  className="flex-1 py-2.5 px-4 bg-[#111111] text-white text-xs font-medium uppercase tracking-widest rounded-lg hover:bg-[#2a2a2a] disabled:opacity-50 cursor-pointer"
+                  className="flex-1 py-2.5 px-4 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-xs font-medium rounded-[6px] shadow-clerk-violet disabled:opacity-50 cursor-pointer transition-colors"
                 >
                   {saving ? 'Guardando...' : 'Guardar cambios'}
                 </button>
@@ -709,7 +709,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                   })}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-4 py-2.5 bg-[#1fa855] hover:bg-[#15803d] text-white text-xs font-medium rounded-lg inline-flex items-center gap-1.5 whitespace-nowrap"
+                  className="px-4 py-2.5 bg-[#1fa855] hover:bg-[#15803d] text-white text-xs font-medium rounded-[6px] inline-flex items-center gap-1.5 whitespace-nowrap"
                 >
                   <span>Notificar WhatsApp</span>
                   <ExternalLink className="w-3.5 h-3.5" />
@@ -720,19 +720,19 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="w-full py-2 text-xs text-[#66615a] hover:text-[#b91c1c] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full py-2 text-xs text-[#5e5f6e] hover:text-[#b91c1c] inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>Eliminar pedido</span>
                 </button>
               ) : (
-                <div className="flex items-center justify-between gap-2 bg-[#fef2f2] border border-[#fecaca] rounded-lg px-3 py-2 text-xs">
+                <div className="flex items-center justify-between gap-2 bg-[#fef2f2] border border-[#fecaca] rounded-[8px] px-3 py-2 text-xs">
                   <span className="text-[#b91c1c]">¿Confirmar eliminación permanente?</span>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       onClick={() => setConfirmDelete(false)}
-                      className="px-2.5 py-1 text-[#66615a] cursor-pointer"
+                      className="px-2.5 py-1 text-[#5e5f6e] cursor-pointer"
                     >
                       Cancelar
                     </button>
@@ -740,7 +740,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                       type="button"
                       disabled={saving}
                       onClick={handleDeleteOrder}
-                      className="px-3 py-1 bg-[#b91c1c] text-white rounded font-medium cursor-pointer"
+                      className="px-3 py-1 bg-[#b91c1c] text-white rounded-[6px] font-medium cursor-pointer"
                     >
                       Sí, eliminar
                     </button>

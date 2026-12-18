@@ -66,17 +66,19 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
 
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="font-serif text-2xl text-[#111111]">Ajustes de la Tienda</h2>
-          <p className="text-xs text-[#66615a]">
+          <h2 className="text-2xl font-bold text-[#131316] tracking-[-0.025em]">
+            Ajustes de la Tienda
+          </h2>
+          <p className="text-xs text-[#5e5f6e] mt-0.5">
             Personaliza WhatsApp de recepción, envíos, imagen principal, cintillo y avisos legales.
           </p>
         </div>
         <button
           type="submit"
           disabled={saving}
-          className="px-5 py-2.5 bg-[#111111] text-white text-xs font-medium rounded-lg hover:bg-[#2a2a2a] disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+          className="px-5 py-2.5 bg-[#6c47ff] text-white text-xs font-medium rounded-[6px] hover:bg-[#5b38eb] shadow-clerk-violet disabled:opacity-50 inline-flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
         >
           <Save className="w-3.5 h-3.5" />
           <span>{saving ? 'Guardando...' : 'Guardar cambios'}</span>
@@ -84,11 +86,13 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
       </div>
 
       {/* WhatsApp & Shipping */}
-      <section className="bg-white border border-[#e8e2d8] rounded-xl p-6 space-y-4">
-        <h3 className="text-sm font-semibold text-[#111111]">Operación y Envíos</h3>
+      <section className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6 space-y-4">
+        <h3 className="text-sm font-semibold text-[#131316] tracking-[-0.01em]">
+          Operación y Envíos
+        </h3>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label className="block text-xs font-medium text-[#131316] mb-1">
               WhatsApp de pedidos (con lada) *
             </label>
             <input
@@ -99,11 +103,11 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
                 setForm({ ...form, whatsappNumber: e.target.value.replace(/[^0-9]/g, '') })
               }
               placeholder="528138917727"
-              className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg font-mono text-sm"
+              className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label className="block text-xs font-medium text-[#131316] mb-1">
               Umbral envío gratis (MXN)
             </label>
             <input
@@ -116,11 +120,11 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
                   freeShippingThreshold: Math.max(0, Number(e.target.value) || 0),
                 })
               }
-              className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+              className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">
+            <label className="block text-xs font-medium text-[#131316] mb-1">
               Costo envío estándar (MXN)
             </label>
             <input
@@ -133,49 +137,57 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
                   shippingCost: Math.max(0, Number(e.target.value) || 0),
                 })
               }
-              className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg font-mono text-sm tabular-nums"
+              className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm tabular-nums text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
             />
           </div>
         </div>
       </section>
 
       {/* Hero Identity */}
-      <section className="bg-white border border-[#e8e2d8] rounded-xl p-6 space-y-4">
-        <h3 className="text-sm font-semibold text-[#111111]">Portada Principal</h3>
+      <section className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6 space-y-4">
+        <h3 className="text-sm font-semibold text-[#131316] tracking-[-0.01em]">
+          Portada Principal
+        </h3>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-medium mb-1">Título principal</label>
+            <label className="block text-xs font-medium text-[#131316] mb-1">
+              Título principal
+            </label>
             <input
               type="text"
               maxLength={100}
               value={form.heroTitle}
               onChange={(e) => setForm({ ...form, heroTitle: e.target.value })}
-              className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-sm"
+              className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
             />
           </div>
           <div>
-            <label className="block text-xs font-medium mb-1">Texto de valoración</label>
+            <label className="block text-xs font-medium text-[#131316] mb-1">
+              Texto de valoración
+            </label>
             <input
               type="text"
               maxLength={60}
               value={form.ratingText}
               onChange={(e) => setForm({ ...form, ratingText: e.target.value })}
-              className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-sm"
+              className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
             />
           </div>
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">Subtítulo editorial</label>
+          <label className="block text-xs font-medium text-[#131316] mb-1">
+            Subtítulo editorial
+          </label>
           <input
             type="text"
             maxLength={120}
             value={form.heroSubtitle}
             onChange={(e) => setForm({ ...form, heroSubtitle: e.target.value })}
-            className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-sm"
+            className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
           />
         </div>
         <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <div className="w-40 aspect-[16/9] rounded-lg overflow-hidden bg-[#f3efe8] border border-[#e8e2d8] shrink-0">
+          <div className="w-40 aspect-[16/9] rounded-[12px] overflow-hidden bg-[#f7f7f8] border border-[#d9d9de]/80 shrink-0">
             <SafeImage
               src={form.heroImage}
               alt="Portada"
@@ -183,8 +195,8 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
             />
           </div>
           <div className="flex-1 w-full space-y-2">
-            <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-[#f5f2ec] border border-[#e8e2d8] rounded-lg text-xs font-medium cursor-pointer hover:bg-[#ece6db]">
-              <ImagePlus className="w-3.5 h-3.5" />
+            <label className="inline-flex items-center gap-1.5 px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] text-xs font-medium text-[#131316] shadow-clerk-outline cursor-pointer hover:bg-[#f7f7f8] transition-colors">
+              <ImagePlus className="w-3.5 h-3.5 text-[#6c47ff]" />
               <span>Subir nueva portada</span>
               <input
                 type="file"
@@ -198,23 +210,23 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
               value={form.heroImage}
               onChange={(e) => setForm({ ...form, heroImage: e.target.value })}
               placeholder="URL de imagen de portada"
-              className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg font-mono text-xs"
+              className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-xs text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
             />
           </div>
         </div>
       </section>
 
       {/* Announcements */}
-      <section className="bg-white border border-[#e8e2d8] rounded-xl p-6 space-y-3">
+      <section className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6 space-y-3">
         <div className="flex items-center justify-between">
-          <h3 className="text-sm font-semibold text-[#111111]">
+          <h3 className="text-sm font-semibold text-[#131316] tracking-[-0.01em]">
             Mensajes del cintillo superior
           </h3>
           <button
             type="button"
             onClick={addAnnouncement}
             disabled={form.announcements.length >= 10}
-            className="inline-flex items-center gap-1 text-xs font-medium text-[#111111] hover:text-[#97783f] disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-[#6c47ff] hover:text-[#5b38eb] disabled:opacity-40 cursor-pointer transition-colors"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Añadir mensaje</span>
@@ -228,12 +240,13 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
                 maxLength={160}
                 value={msg}
                 onChange={(e) => updateAnnouncement(idx, e.target.value)}
-                className="flex-1 px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-xs"
+                className="flex-1 px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-xs text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
               />
               <button
                 type="button"
                 onClick={() => removeAnnouncement(idx)}
-                className="p-2 text-[#66615a] hover:text-[#b91c1c] cursor-pointer"
+                aria-label="Eliminar mensaje"
+                className="p-2 rounded-[6px] text-[#747686] hover:text-red-600 hover:bg-red-50 cursor-pointer transition-colors"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -243,26 +256,30 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
       </section>
 
       {/* Legal & Availability */}
-      <section className="bg-white border border-[#e8e2d8] rounded-xl p-6 space-y-4">
-        <h3 className="text-sm font-semibold text-[#111111]">Avisos informativos</h3>
+      <section className="bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-6 space-y-4">
+        <h3 className="text-sm font-semibold text-[#131316] tracking-[-0.01em]">
+          Avisos informativos
+        </h3>
         <div>
-          <label className="block text-xs font-medium mb-1">Aviso Legal</label>
+          <label className="block text-xs font-medium text-[#131316] mb-1">Aviso Legal</label>
           <textarea
             rows={3}
             maxLength={1200}
             value={form.legalNotice}
             onChange={(e) => setForm({ ...form, legalNotice: e.target.value })}
-            className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-xs leading-relaxed"
+            className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-xs leading-relaxed text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
           />
         </div>
         <div>
-          <label className="block text-xs font-medium mb-1">Nota de disponibilidad de aromas</label>
+          <label className="block text-xs font-medium text-[#131316] mb-1">
+            Nota de disponibilidad de aromas
+          </label>
           <textarea
             rows={2}
             maxLength={800}
             value={form.availabilityNotice}
             onChange={(e) => setForm({ ...form, availabilityNotice: e.target.value })}
-            className="w-full px-3 py-2 bg-[#fcfaf7] border border-[#e8e2d8] rounded-lg text-xs leading-relaxed"
+            className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-xs leading-relaxed text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
           />
         </div>
       </section>

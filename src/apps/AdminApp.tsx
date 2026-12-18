@@ -59,7 +59,7 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
   };
 
   return (
-    <div className="min-h-screen bg-[#fcfaf7] text-[#111111]">
+    <div className="min-h-screen bg-[#f7f7f8] text-[#131316]">
       <AdminDashboard
         config={config}
         configExistsInDb={configExistsInDb}
@@ -71,7 +71,7 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
         onNotify={notify}
       />
       {toast && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-[#111111] text-white text-xs px-5 py-3 rounded-full shadow-xl whitespace-nowrap">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] bg-[#212126] text-white text-xs font-medium px-4 py-2.5 rounded-[8px] shadow-clerk-dark-elevated border border-white/10 whitespace-nowrap">
           {toast}
         </div>
       )}

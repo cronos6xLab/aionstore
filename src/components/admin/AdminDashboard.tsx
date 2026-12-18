@@ -32,6 +32,7 @@ import type {
   Review,
   StoreConfig,
 } from '../../types';
+import { BrandLogo } from '../BrandLogo';
 import { AromasModule } from './AromasModule';
 import { BodyCarePromosModule } from './BodyCarePromosModule';
 import { OrderHistoryModule } from './OrderHistoryModule';
@@ -170,32 +171,35 @@ export function AdminDashboard({
   // Loading auth state
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#f7f5f2] flex items-center justify-center p-6">
-        <div className="flex items-center gap-2.5 text-sm text-[#66615a]">
-          <Loader2 className="w-4 h-4 animate-spin" />
+      <div className="min-h-screen bg-[#f7f7f8] flex items-center justify-center p-6">
+        <div className="flex items-center gap-2.5 text-sm text-[#5e5f6e]">
+          <Loader2 className="w-4 h-4 animate-spin text-[#6c47ff]" />
           <span>Verificando acceso...</span>
         </div>
       </div>
     );
   }
 
-  // Sign-In Screen
+  // Sign-In Screen — Signature Clerk Auth Card on Hero Halo Canvas
   if (!user) {
     return (
-      <div className="min-h-screen bg-[#f7f5f2] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-[#e8e2d8] rounded-2xl p-8">
-          <div className="text-xs uppercase tracking-[0.25em] text-[#97783f] font-medium mb-2">
-            Aion Perfumes
+      <div className="min-h-screen bg-[#f7f7f8] bg-clerk-hero-halo flex items-center justify-center p-6">
+        <div className="max-w-[400px] w-full bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-deep p-8">
+          <div className="mb-6">
+            <BrandLogo variant="light" className="h-10 mb-4" />
+            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-[#eeeef0] text-[11px] font-mono font-medium text-[#6c47ff]">
+              ADMIN CONSOLE
+            </span>
           </div>
-          <h1 className="font-serif text-3xl text-[#111111] mb-2">
+          <h1 className="text-2xl font-bold text-[#131316] tracking-[-0.025em] mb-2">
             Panel Administrativo
           </h1>
-          <p className="text-sm text-[#66615a] leading-relaxed mb-6">
+          <p className="text-[13px] text-[#5e5f6e] leading-relaxed mb-6">
             Inicia sesión con tu cuenta de Google autorizada para gestionar pedidos en tiempo real, precios, catálogo de aromas e imágenes de producto.
           </p>
 
           {authError && (
-            <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-lg px-3 py-2 mb-4">
+            <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-[8px] px-3 py-2 mb-4">
               {authError}
             </p>
           )}
@@ -204,7 +208,7 @@ export function AdminDashboard({
             type="button"
             disabled={authLoading}
             onClick={handleGoogleSignIn}
-            className="w-full py-3 px-4 bg-[#111111] hover:bg-[#2a2a2a] text-white text-xs font-medium uppercase tracking-widest rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
+            className="w-full min-h-[42px] py-2.5 px-4 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-[13px] font-medium rounded-[6px] shadow-clerk-violet transition-colors flex items-center justify-center gap-2 disabled:opacity-60 cursor-pointer"
           >
             {authLoading ? (
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -215,7 +219,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={onBackToStore}
-            className="w-full mt-3 py-2.5 text-xs text-[#66615a] hover:text-[#111111] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full mt-3 py-2.5 text-[13px] font-medium text-[#5e5f6e] hover:text-[#131316] inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Volver a la tienda</span>
@@ -228,25 +232,32 @@ export function AdminDashboard({
   // Authenticated but NOT authorized admin
   if (!isAdmin) {
     return (
-      <div className="min-h-screen bg-[#f7f5f2] flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white border border-[#e8e2d8] rounded-2xl p-8 text-center">
-          <ShieldAlert className="w-10 h-10 text-[#b45309] mx-auto mb-3" strokeWidth={1.5} />
-          <h2 className="font-serif text-2xl text-[#111111] mb-2">Acceso restringido</h2>
-          <p className="text-xs text-[#66615a] leading-relaxed mb-5">
-            La cuenta <strong className="text-[#111111]">{user.email}</strong> no tiene permisos de administrador en Aion Perfumes.
+      <div className="min-h-screen bg-[#f7f7f8] bg-clerk-hero-halo flex items-center justify-center p-6">
+        <div className="max-w-[400px] w-full bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-deep p-8 text-center">
+          <div className="flex justify-center mb-4">
+            <BrandLogo variant="light" className="h-9" />
+          </div>
+          <div className="w-11 h-11 rounded-[12px] bg-[#fef2f2] border border-[#fecaca] flex items-center justify-center mx-auto mb-3">
+            <ShieldAlert className="w-5 h-5 text-[#b91c1c]" strokeWidth={1.75} />
+          </div>
+          <h2 className="text-xl font-bold text-[#131316] tracking-[-0.02em] mb-2">
+            Acceso restringido
+          </h2>
+          <p className="text-[13px] text-[#5e5f6e] leading-relaxed mb-6">
+            La cuenta <strong className="text-[#131316]">{user.email}</strong> no tiene permisos de administrador en Aion Parfum.
           </p>
           <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={handleSignOut}
-              className="w-full py-2.5 bg-[#111111] text-white text-xs font-medium uppercase tracking-widest rounded-lg hover:bg-[#2a2a2a] cursor-pointer"
+              className="w-full min-h-[40px] py-2.5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-[13px] font-medium rounded-[6px] shadow-clerk-violet cursor-pointer"
             >
               Cambiar de cuenta
             </button>
             <button
               type="button"
               onClick={onBackToStore}
-              className="w-full py-2.5 text-xs text-[#66615a] hover:text-[#111111] cursor-pointer"
+              className="w-full py-2.5 text-[13px] font-medium text-[#5e5f6e] hover:text-[#131316] cursor-pointer"
             >
               Volver a la tienda
             </button>
@@ -263,18 +274,21 @@ export function AdminDashboard({
   const pendingReviewsCount = reviews.filter((r) => r.status === 'pending').length;
 
   return (
-    <div className="min-h-screen bg-[#f7f5f2] flex">
-      {/* Desktop Sidebar */}
-      <aside className="hidden lg:flex w-64 bg-white border-r border-[#e8e2d8] flex-col shrink-0">
-        <div className="px-6 py-5 border-b border-[#e8e2d8]">
+    <div className="min-h-screen bg-[#f7f7f8] flex">
+      {/* Desktop Obsidian Dark Sidebar */}
+      <aside className="hidden lg:flex w-64 bg-[#131316] text-white border-r border-white/10 flex-col shrink-0">
+        <div className="px-5 py-5 border-b border-white/10">
           <button
             type="button"
             onClick={onBackToStore}
-            className="font-serif text-xl tracking-[0.18em] uppercase text-[#111111] text-left cursor-pointer"
+            className="text-left cursor-pointer block"
+            aria-label="Aion Parfum — Ir a la tienda"
           >
-            Aion Perfumes
+            <BrandLogo variant="dark" className="h-8" />
           </button>
-          <div className="text-[11px] text-[#66615a] mt-0.5">Gestión integral</div>
+          <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#9394a1] mt-2">
+            Admin Console
+          </div>
         </div>
 
         <nav className="flex-1 p-3 space-y-1">
@@ -292,20 +306,26 @@ export function AdminDashboard({
                 key={item.id}
                 type="button"
                 onClick={() => setSection(item.id)}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-medium transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] text-[13px] font-medium transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#111111] text-white'
-                    : 'text-[#57524b] hover:bg-[#f5f2ec] hover:text-[#111111]'
+                    ? 'bg-[#212126] text-white shadow-clerk-dark'
+                    : 'text-[#9394a1] hover:bg-white/[0.06] hover:text-white'
                 }`}
               >
-                <span className="inline-flex items-center gap-2.5">
-                  <Icon className="w-4 h-4 shrink-0" />
-                  <span>{item.label}</span>
+                <span className="inline-flex items-center gap-2.5 min-w-0">
+                  <Icon
+                    className={`w-4 h-4 shrink-0 ${
+                      active ? 'text-[#5de3ff]' : 'text-[#747686]'
+                    }`}
+                  />
+                  <span className="truncate">{item.label}</span>
                 </span>
                 {badgeCount > 0 && (
                   <span
-                    className={`font-mono text-[11px] tabular-nums ${
-                      active ? 'text-[#d4b483]' : 'text-[#b45309]'
+                    className={`font-mono text-[11px] px-1.5 py-0.5 rounded-full tabular-nums ${
+                      active
+                        ? 'bg-[#6c47ff] text-white'
+                        : 'bg-[#5de3ff]/15 text-[#5de3ff]'
                     }`}
                   >
                     {badgeCount}
@@ -316,17 +336,17 @@ export function AdminDashboard({
           })}
         </nav>
 
-        <div className="p-4 border-t border-[#e8e2d8] space-y-2">
-          <div className="px-2">
-            <div className="text-xs font-medium text-[#111111] truncate">
+        <div className="p-4 border-t border-white/10 space-y-2">
+          <div className="px-2 pb-1">
+            <div className="text-xs font-medium text-white truncate">
               {user.displayName || 'Administrador'}
             </div>
-            <div className="text-[11px] text-[#66615a] truncate">{user.email}</div>
+            <div className="text-[11px] text-[#9394a1] truncate">{user.email}</div>
           </div>
           <button
             type="button"
             onClick={onBackToStore}
-            className="w-full py-2 px-3 border border-[#e8e2d8] rounded-lg text-xs font-medium text-[#111111] hover:bg-[#f5f2ec] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 px-3 bg-[#212126] hover:bg-[#2f3037] rounded-[6px] text-xs font-medium text-white inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             <span>Ver tienda</span>
@@ -334,7 +354,7 @@ export function AdminDashboard({
           <button
             type="button"
             onClick={handleSignOut}
-            className="w-full py-2 px-3 text-xs text-[#66615a] hover:text-[#b91c1c] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+            className="w-full py-2 px-3 text-xs text-[#9394a1] hover:text-[#fca5a5] inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             <span>Cerrar sesión</span>
@@ -342,22 +362,22 @@ export function AdminDashboard({
         </div>
       </aside>
 
-      {/* Mobile Sidebar Drawer */}
+      {/* Mobile Obsidian Sidebar Drawer */}
       {mobileMenuOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-50 bg-black/45 flex"
+          className="lg:hidden fixed inset-0 z-50 bg-[#131316]/60 backdrop-blur-[2px] flex"
           onClick={() => setMobileMenuOpen(false)}
         >
           <aside
-            className="w-64 bg-white h-full flex flex-col"
+            className="w-64 bg-[#131316] text-white h-full flex flex-col border-r border-white/10"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="px-5 py-4 border-b border-[#e8e2d8] flex items-center justify-between">
-              <span className="font-serif text-lg uppercase tracking-widest">Aion Admin</span>
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <BrandLogo variant="dark" className="h-7" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5"
+                className="p-1.5 rounded-[6px] text-[#9394a1] hover:text-white hover:bg-white/10"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -366,6 +386,12 @@ export function AdminDashboard({
               {NAV_ITEMS.map((item) => {
                 const Icon = item.icon;
                 const active = section === item.id;
+                const badgeCount =
+                  item.id === 'orders'
+                    ? newOrdersCount
+                    : item.id === 'reviews'
+                    ? pendingReviewsCount
+                    : 0;
                 return (
                   <button
                     key={item.id}
@@ -374,28 +400,37 @@ export function AdminDashboard({
                       setSection(item.id);
                       setMobileMenuOpen(false);
                     }}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-xs font-medium ${
-                      active ? 'bg-[#111111] text-white' : 'text-[#57524b]'
+                    className={`w-full flex items-center justify-between px-3 py-2.5 rounded-[8px] text-[13px] font-medium ${
+                      active
+                        ? 'bg-[#212126] text-white shadow-clerk-dark'
+                        : 'text-[#9394a1] hover:bg-white/[0.06]'
                     }`}
                   >
-                    <Icon className="w-4 h-4" />
-                    <span>{item.label}</span>
+                    <span className="inline-flex items-center gap-2.5">
+                      <Icon className={`w-4 h-4 ${active ? 'text-[#5de3ff]' : 'text-[#747686]'}`} />
+                      <span>{item.label}</span>
+                    </span>
+                    {badgeCount > 0 && (
+                      <span className="font-mono text-[11px] px-1.5 py-0.5 rounded-full bg-[#5de3ff]/15 text-[#5de3ff] tabular-nums">
+                        {badgeCount}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </nav>
-            <div className="p-4 border-t border-[#e8e2d8] space-y-2">
+            <div className="p-4 border-t border-white/10 space-y-2">
               <button
                 type="button"
                 onClick={onBackToStore}
-                className="w-full py-2 border border-[#e8e2d8] rounded-lg text-xs font-medium"
+                className="w-full py-2 bg-[#212126] rounded-[6px] text-xs font-medium text-white"
               >
                 Volver a la tienda
               </button>
               <button
                 type="button"
                 onClick={handleSignOut}
-                className="w-full py-2 text-xs text-[#66615a]"
+                className="w-full py-2 text-xs text-[#9394a1]"
               >
                 Cerrar sesión
               </button>
@@ -406,24 +441,26 @@ export function AdminDashboard({
 
       {/* Main Content Area */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-[#e8e2d8] px-4 sm:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-20">
+        <header className="bg-white/95 backdrop-blur-md border-b border-[#d9d9de] px-4 sm:px-8 h-16 flex items-center justify-between gap-4 sticky top-0 z-20">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(true)}
               aria-label="Abrir menú"
-              className="lg:hidden p-2 -ml-2 rounded-lg hover:bg-[#f5f2ec]"
+              className="lg:hidden p-2 -ml-2 rounded-[6px] text-[#131316] hover:bg-[#f7f7f8]"
             >
               <Menu className="w-5 h-5" />
             </button>
-            <span className="text-xs text-[#66615a] truncate">{activeNav.breadcrumb}</span>
+            <span className="font-mono text-xs text-[#5e5f6e] truncate">
+              {activeNav.breadcrumb}
+            </span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onBackToStore}
-              className="px-3.5 py-2 border border-[#e8e2d8] rounded-lg text-xs font-medium text-[#111111] hover:bg-[#f5f2ec] whitespace-nowrap cursor-pointer"
+              className="px-3.5 py-2 bg-white border border-[#d9d9de] rounded-[6px] text-xs font-medium text-[#131316] shadow-clerk-outline hover:bg-[#f7f7f8] whitespace-nowrap cursor-pointer transition-colors"
             >
               Ir a la tienda
             </button>
@@ -431,17 +468,17 @@ export function AdminDashboard({
         </header>
 
         <main className="flex-1 p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
-          {/* Cloud Seed Banner when first setting up */}
+          {/* Cloud Seed Banner when first setting up — Obsidian Dark Card */}
           {!configExistsInDb && (
-            <div className="bg-[#fffdf6] border border-[#e5d8bc] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <Database className="w-5 h-5 text-[#97783f] shrink-0 mt-0.5" />
+                <Database className="w-5 h-5 text-[#5de3ff] shrink-0 mt-0.5" />
                 <div>
-                  <div className="text-sm font-medium text-[#111111]">
+                  <div className="text-sm font-semibold text-white">
                     Inicializar catálogo en la nube
                   </div>
-                  <p className="text-xs text-[#66615a]">
-                    Tu base de datos Firestore aún está vacía. Carga ahora el catálogo base de Aion Perfumes (aromas, frascos, precios, cuidado corporal y cupones) para empezar a editarlo.
+                  <p className="text-xs text-[#9394a1] mt-0.5">
+                    Tu base de datos Firestore aún está vacía. Carga ahora el catálogo base de Aion Parfum (aromas, frascos, precios, cuidado corporal y cupones) para empezar a editarlo.
                   </p>
                 </div>
               </div>
@@ -449,7 +486,7 @@ export function AdminDashboard({
                 type="button"
                 disabled={seeding}
                 onClick={handleSeedCloudCatalog}
-                className="px-4 py-2 bg-[#111111] text-white text-xs font-medium rounded-lg hover:bg-[#2a2a2a] disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0"
+                className="px-4 py-2 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-xs font-medium rounded-[6px] shadow-clerk-violet disabled:opacity-50 whitespace-nowrap cursor-pointer shrink-0 transition-colors"
               >
                 {seeding ? 'Cargando...' : 'Cargar catálogo inicial'}
               </button>

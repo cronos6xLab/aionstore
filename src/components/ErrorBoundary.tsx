@@ -1,4 +1,5 @@
 import React from 'react';
+import { BrandLogo } from './BrandLogo';
 
 interface Props {
   children: React.ReactNode;
@@ -35,12 +36,15 @@ export class ErrorBoundary extends React.Component<Props, State> {
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#fcfaf7] flex items-center justify-center p-6">
-          <div className="max-w-md w-full bg-white border border-[#e8e2d8] rounded-xl p-8 text-center">
-            <h2 className="font-serif text-2xl text-[#111111] mb-2">
+        <div className="min-h-screen bg-[#f7f7f8] bg-clerk-hero-halo flex items-center justify-center p-6">
+          <div className="max-w-md w-full bg-white border border-[#d9d9de]/80 rounded-[16px] shadow-clerk-card p-8 text-center">
+            <div className="flex justify-center mb-5">
+              <BrandLogo variant="light" className="h-10" />
+            </div>
+            <h2 className="text-xl font-bold text-[#131316] tracking-[-0.02em] mb-2">
               Algo no salió como esperábamos
             </h2>
-            <p className="text-sm text-[#66615a] mb-6 leading-relaxed">
+            <p className="text-sm text-[#5e5f6e] mb-6 leading-relaxed">
               {this.state.message}
             </p>
             <button
@@ -49,7 +53,7 @@ export class ErrorBoundary extends React.Component<Props, State> {
                 this.setState({ hasError: false, message: '' });
                 window.location.reload();
               }}
-              className="px-5 py-2.5 bg-[#111111] text-white text-xs uppercase tracking-widest rounded-lg hover:bg-[#2a2a2a] transition-colors cursor-pointer"
+              className="px-5 py-2.5 bg-[#6c47ff] text-white text-xs font-medium rounded-[6px] hover:bg-[#5b38eb] shadow-clerk-violet transition-colors cursor-pointer"
             >
               Recargar aplicación
             </button>

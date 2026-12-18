@@ -1,31 +1,29 @@
-import { useState } from 'react';
+import { useState, type ImgHTMLAttributes } from 'react';
 import { Sparkles } from 'lucide-react';
 
-interface SafeImageProps {
-  src?: string;
-  alt: string;
-  className?: string;
+interface SafeImageProps extends ImgHTMLAttributes<HTMLImageElement> {
   fallbackLabel?: string;
 }
 
 export function SafeImage({
   src,
-  alt,
+  alt = '',
   className = '',
   fallbackLabel,
+  ...rest
 }: SafeImageProps) {
   const [failed, setFailed] = useState(false);
 
   if (!src || failed) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-[#f9f9fa] text-[#8b8c8f] select-none ${className}`}
         role="img"
-        aria-label={alt}
+        aria-label={alt || fallbackLabel || 'Imagen de producto'}
+        className={`flex flex-col items-center justify-center bg-[#f7f7f8] text-[#5e5f6e] p-4 text-center ${className}`}
       >
-        <Sparkles className="w-5 h-5 mb-1.5 text-[#808080]" strokeWidth={1.5} />
-        <span className="text-[12px] font-medium px-2 text-center line-clamp-2 text-[#666666]">
-          {fallbackLabel || alt}
+        <Sparkles className="w-5 h-5 mb-1.5 text-[#747686]" strokeWidth={1.5} />
+        <span className="text-[11px] font-medium tracking-wide uppercase text-[#747686] line-clamp-2">
+          {fallbackLabel || alt || 'Aion Parfum'}
         </span>
       </div>
     );
@@ -38,6 +36,7 @@ export function SafeImage({
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={className}
+      {...rest}
     />
   );
 }

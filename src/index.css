@@ -1,36 +1,33 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Figtree", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-serif: "Figtree", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Pixso Light Gallery Canvas Tokens */
-  --color-obsidian: #000000;
-  --color-carbon: #121212;
-  --color-graphite: #333333;
-  --color-slate: #666666;
-  --color-ash: #808080;
-  --color-fog: #999999;
-  --color-pebble: #8b8c8f;
-  --color-smoke: #4d4d4d;
-  --color-charcoal-veil: #3d3d3d;
-  --color-dusk: #292929;
-  --color-paper: #faf8fd;
-  --color-bone: #f9f9fa;
-  --color-mist: #eaebee;
-  --color-ice-wash: #cfe7ed;
-  --color-iris-sweep: #4e6fff;
-  --color-orchid-edge: #ee7cff;
-  --color-sky-drift: #559cff;
+  /* Clerk Dual-Surface Tokens */
+  --color-void-black: #131316;
+  --color-fog-white: #f7f7f8;
+  --color-pure-white: #ffffff;
+  --color-graphite: #5e5f6e;
+  --color-ash: #747686;
+  --color-hairline: #d9d9de;
+  --color-mist: #eeeef0;
+  --color-stone: #9394a1;
+  --color-obsidian-card: #212126;
+  --color-dark-surface: #2f3037;
+  --color-slate-mid: #696a78;
+  --color-electric-violet: #6c47ff;
+  --color-violet-soft: #615cf6;
+  --color-cyan-spark: #5de3ff;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #faf8fd;
-    color: #000000;
+    background-color: #f7f7f8;
+    color: #131316;
   }
 
   h1, h2, h3, .font-display {
@@ -44,27 +41,74 @@
   }
 
   :focus-visible {
-    outline: 2px solid #121212;
+    outline: 2px solid #6c47ff;
     outline-offset: 2px;
   }
 }
 
-/* Signature Iris Sweep (Logo / Brand Mark Only) */
-.bg-iris-sweep {
-  background-image: linear-gradient(88deg, #ee7cff 1.37%, #4e6fff 45.72%, #559cff 106.06%);
+/* Clerk Gradient System */
+.bg-clerk-hero-halo {
+  background-image: radial-gradient(
+    189.26% 126.1% at 49.27% 0%,
+    rgba(108, 71, 255, 0) 10%,
+    rgba(255, 249, 99, 0.15) 34%,
+    rgba(98, 72, 246, 0.24) 67.53%,
+    rgba(98, 72, 246, 0) 95.38%
+  );
 }
 
-/* Signature Two-Layer Whisper Shadows */
-.shadow-pixso-card {
-  box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.04), 0px 0px 1px 0px rgba(0, 0, 0, 0.16);
+.bg-clerk-brand-sweep {
+  background-image: linear-gradient(to right, #6c47ff 25%, #5de3ff 75%);
 }
 
-.shadow-pixso-btn {
-  box-shadow: 0px 2px 4px 0px rgba(0, 0, 0, 0.04), 0px 0px 1px 0px rgba(0, 0, 0, 0.3);
+.bg-clerk-dark-radial {
+  background-image: radial-gradient(
+    79.87% 92.91% at 81.25% 12.5%,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(25, 25, 27, 0) 100%
+  );
 }
 
-.shadow-pixso-outline {
-  box-shadow: 0px 1px 1px 0px rgba(0, 0, 0, 0.08), 0px 0px 1px 0px rgba(0, 0, 0, 0.25);
+/* Clerk Elevation & Border Shadows */
+.shadow-clerk-card {
+  box-shadow: rgb(217, 217, 222) 0px 0px 0px 0.5px,
+    rgba(0, 0, 0, 0.06) 0px 1px 2px 0px,
+    rgba(0, 0, 0, 0.08) 0px 0px 2px 0px;
+}
+
+.shadow-clerk-deep {
+  box-shadow: rgba(0, 0, 0, 0.06) 0px 0px 0px 1px,
+    rgba(0, 0, 0, 0.08) 0px 5px 15px 0px,
+    rgba(47, 48, 55, 0.16) 0px 15px 35px -5px,
+    rgba(34, 42, 53, 0.04) 0px 4px 6px 0px;
+}
+
+.shadow-clerk-modal {
+  box-shadow: rgba(0, 0, 0, 0.05) 0px 1px 1px 0px,
+    rgba(34, 42, 53, 0.04) 0px 4px 6px 0px,
+    rgba(47, 48, 55, 0.05) 0px 24px 68px 0px,
+    rgba(0, 0, 0, 0.04) 0px 2px 3px 0px;
+}
+
+.shadow-clerk-dark {
+  box-shadow: rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset,
+    rgba(255, 255, 255, 0.06) 0px 0px 0px 1px inset;
+}
+
+.shadow-clerk-dark-elevated {
+  box-shadow: rgba(255, 255, 255, 0.06) 0px 1px 0px 0px inset,
+    rgba(255, 255, 255, 0.08) 0px 0px 0px 1px inset;
+}
+
+.shadow-clerk-violet {
+  box-shadow: 0px 1px 2px 0px rgba(108, 71, 255, 0.35),
+    0px 0px 0px 1px rgba(108, 71, 255, 0.9),
+    inset 0px 1px 0px 0px rgba(255, 255, 255, 0.18);
+}
+
+.shadow-clerk-outline {
+  box-shadow: rgb(217, 217, 222) 0px 0px 0px 0.5px,
+    rgba(0, 0, 0, 0.06) 0px 1px 2px 0px;
 }
 
 .tabular-nums {
