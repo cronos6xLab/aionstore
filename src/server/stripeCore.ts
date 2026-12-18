@@ -11,6 +11,7 @@ import {
   calculatePackageTotal,
   generateOrderFolio,
   getUnitBasePrice,
+  sanitizeDocId,
 } from '../lib/pricing.ts';
 import type {
   BodyCareProduct,
@@ -94,6 +95,11 @@ function decodeFirestoreDoc(docObj: {
   return out;
 }
 
+interface FirestoreDoc {
+  name?: string;
+  fields?: Record<string, FirestoreValue>;
+}
+
 async function fetchFirestoreJson(relativePath: string): Promise<unknown | null> {
   const projectId = firebaseConfig.projectId;
   const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
@@ -106,7 +112,7 @@ async function fetchFirestoreJson(relativePath: string): Promise<unknown | null>
     apiKey
   )}`;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 3500);
+  const timeout = setTimeout(() => controller.abort(), 6000);
   try {
     const resp = await fetch(url, { signal: controller.signal });
     if (!resp.ok) return null;
@@ -118,24 +124,71 @@ async function fetchFirestoreJson(relativePath: string): Promise<unknown | null>
   }
 }
 
+async function fetchFirestoreCollection(
+  collectionId: 'bottles' | 'bodyCare' | 'promoCodes'
+): Promise<FirestoreDoc[] | null> {
+  const projectId = firebaseConfig.projectId;
+  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
+  const apiKey = firebaseConfig.apiKey;
+  if (!projectId || !apiKey) return null;
+
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents:runQuery?key=${encodeURIComponent(apiKey)}`;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 6000);
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId }],
+        },
+      }),
+      signal: controller.signal,
+    });
+    if (!resp.ok) return null;
+    const rows = (await resp.json()) as Array<{ document?: FirestoreDoc }>;
+    if (!Array.isArray(rows)) return null;
+    return rows
+      .map((row) => row?.document)
+      .filter((doc): doc is FirestoreDoc => Boolean(doc && doc.fields));
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
+async function fetchSinglePromoCode(cleanCode: string): Promise<PromoCode | null> {
+  const docId = sanitizeDocId(cleanCode);
+  const raw = await fetchFirestoreJson(`promoCodes/${encodeURIComponent(docId)}`);
+  if (raw && typeof raw === 'object' && 'fields' in raw) {
+    const decoded = decodeFirestoreDoc(raw as FirestoreDoc) as unknown as PromoCode;
+    if (decoded && typeof decoded.code === 'string' && typeof decoded.discount === 'number') {
+      return decoded;
+    }
+  }
+  return null;
+}
+
 async function loadAuthoritativeCatalog(): Promise<{
   config: StoreConfig;
   bottles: BottleModel[];
   bodyCare: BodyCareProduct[];
   promoCodes: PromoCode[];
 }> {
-  const [cfgDoc, bottlesList, bodyCareList, promoList] = await Promise.all([
+  const [cfgDoc, bottlesDocs, bodyCareDocs, promoDocs] = await Promise.all([
     fetchFirestoreJson('storeConfig/main'),
-    fetchFirestoreJson('bottles'),
-    fetchFirestoreJson('bodyCare'),
-    fetchFirestoreJson('promoCodes'),
+    fetchFirestoreCollection('bottles'),
+    fetchFirestoreCollection('bodyCare'),
+    fetchFirestoreCollection('promoCodes'),
   ]);
 
   let config: StoreConfig = DEFAULT_STORE_CONFIG;
   if (cfgDoc && typeof cfgDoc === 'object' && 'fields' in cfgDoc) {
-    const parsed = decodeFirestoreDoc(
-      cfgDoc as { name?: string; fields?: Record<string, FirestoreValue> }
-    ) as Partial<StoreConfig>;
+    const parsed = decodeFirestoreDoc(cfgDoc as FirestoreDoc) as Partial<StoreConfig>;
     config = {
       ...DEFAULT_STORE_CONFIG,
       ...parsed,
@@ -163,42 +216,18 @@ async function loadAuthoritativeCatalog(): Promise<{
   }
 
   let bottles: BottleModel[] = DEFAULT_BOTTLES;
-  if (bottlesList && typeof bottlesList === 'object' && 'documents' in bottlesList) {
-    const docs =
-      (
-        bottlesList as {
-          documents?: Array<{ name?: string; fields?: Record<string, FirestoreValue> }>;
-        }
-      ).documents || [];
-    if (docs.length > 0) {
-      bottles = docs.map((d) => decodeFirestoreDoc(d) as unknown as BottleModel);
-    }
+  if (bottlesDocs && bottlesDocs.length > 0) {
+    bottles = bottlesDocs.map((d) => decodeFirestoreDoc(d) as unknown as BottleModel);
   }
 
   let bodyCare: BodyCareProduct[] = DEFAULT_BODY_CARE;
-  if (bodyCareList && typeof bodyCareList === 'object' && 'documents' in bodyCareList) {
-    const docs =
-      (
-        bodyCareList as {
-          documents?: Array<{ name?: string; fields?: Record<string, FirestoreValue> }>;
-        }
-      ).documents || [];
-    if (docs.length > 0) {
-      bodyCare = docs.map((d) => decodeFirestoreDoc(d) as unknown as BodyCareProduct);
-    }
+  if (bodyCareDocs && bodyCareDocs.length > 0) {
+    bodyCare = bodyCareDocs.map((d) => decodeFirestoreDoc(d) as unknown as BodyCareProduct);
   }
 
   let promoCodes: PromoCode[] = DEFAULT_PROMO_CODES;
-  if (promoList && typeof promoList === 'object' && 'documents' in promoList) {
-    const docs =
-      (
-        promoList as {
-          documents?: Array<{ name?: string; fields?: Record<string, FirestoreValue> }>;
-        }
-      ).documents || [];
-    if (docs.length > 0) {
-      promoCodes = docs.map((d) => decodeFirestoreDoc(d) as unknown as PromoCode);
-    }
+  if (promoDocs && promoDocs.length > 0) {
+    promoCodes = promoDocs.map((d) => decodeFirestoreDoc(d) as unknown as PromoCode);
   }
 
   return { config, bottles, bodyCare, promoCodes };
@@ -479,10 +508,31 @@ export async function handleCreateCheckoutSession(
     }
     const verifiedItems = itemsCheck.items;
 
-    const rawCoupon = String(body?.couponCode || '').trim().toUpperCase().slice(0, 30);
-    const matchedCoupon = rawCoupon
-      ? catalog.promoCodes.find((c) => c.code.toUpperCase() === rawCoupon && c.active) || null
-      : null;
+    const rawCoupon = String(body?.couponCode || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 30);
+
+    let matchedCoupon: PromoCode | null = null;
+    if (rawCoupon) {
+      matchedCoupon =
+        catalog.promoCodes.find((c) => c.code.toUpperCase() === rawCoupon && c.active) || null;
+      if (!matchedCoupon) {
+        const directPromo = await fetchSinglePromoCode(rawCoupon);
+        if (directPromo && directPromo.active) {
+          matchedCoupon = directPromo;
+        }
+      }
+      if (!matchedCoupon) {
+        return {
+          status: 400,
+          body: {
+            error: `El código promocional "${rawCoupon}" no es válido o ya no está activo. Quítalo o verifica el código antes de continuar.`,
+          },
+        };
+      }
+    }
 
     const totals = calculateCartTotals(verifiedItems, matchedCoupon, catalog.config);
     if (totals.total < 10) {
@@ -539,14 +589,26 @@ export async function handleCreateCheckoutSession(
       };
     });
 
+    const lineItemsTotalCentavos = lineItems.reduce(
+      (sum, li) => sum + (li.price_data?.unit_amount || 0) * (li.quantity || 1),
+      0
+    );
+
     let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
-    const discountCentavos = Math.round(totals.discount * 100);
+    const discountCentavos = Math.min(
+      Math.round(totals.discount * 100),
+      lineItemsTotalCentavos
+    );
     if (matchedCoupon && discountCentavos > 0) {
+      const couponDisplayName =
+        matchedCoupon.type === 'percent'
+          ? `Cupón ${matchedCoupon.code} (-${matchedCoupon.discount}%)`
+          : `Cupón ${matchedCoupon.code}`;
       const stripeCoupon = await stripe.coupons.create({
         amount_off: discountCentavos,
         currency: 'mxn',
         duration: 'once',
-        name: `Cupón ${matchedCoupon.code}`.slice(0, 40),
+        name: couponDisplayName.slice(0, 40),
       });
       discounts = [{ coupon: stripeCoupon.id }];
     }
