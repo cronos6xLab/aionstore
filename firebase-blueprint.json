@@ -556,6 +556,60 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "TelegramConfig": {
+      "title": "TelegramConfig",
+      "description": "AES-256-GCM encrypted Telegram bot configuration managed by admins for automatic server-side order notifications.",
+      "type": "object",
+      "properties": {
+        "enabled": {
+          "type": "boolean"
+        },
+        "notifyOnCheckout": {
+          "type": "boolean"
+        },
+        "notifyOnPaid": {
+          "type": "boolean"
+        },
+        "tokenHint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "chatIdHint": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "iv": {
+          "type": "string",
+          "minLength": 12,
+          "maxLength": 64
+        },
+        "tag": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64
+        },
+        "data": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 2000
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "enabled",
+        "notifyOnCheckout",
+        "notifyOnPaid",
+        "tokenHint",
+        "chatIdHint",
+        "iv",
+        "tag",
+        "data",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -598,6 +652,10 @@
     "/collaboratorSales/{saleId}": {
       "schema": { "$ref": "#/entities/CollaboratorSale" },
       "description": "PII-free sales projection keyed by orderId for collaborator commission tracking."
+    },
+    "/telegramConfig/{configId}": {
+      "schema": { "$ref": "#/entities/TelegramConfig" },
+      "description": "Server-encrypted Telegram bot envelope (no plaintext token or chat ID); admin-only write/delete."
     }
   }
 }

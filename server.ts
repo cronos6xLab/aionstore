@@ -9,6 +9,11 @@ import {
   handleStripeStatus,
   handleVerifySession,
 } from './src/server/stripeCore.ts';
+import {
+  handleEncryptTelegramConfig,
+  handleGetTelegramConfig,
+  handleTestTelegramNotification,
+} from './src/server/telegramCore.ts';
 
 const ROOT_DIR = import.meta.dirname;
 const PORT = Number(process.env.PORT) || 3000;
@@ -37,6 +42,28 @@ app.post('/api/stripe/create-checkout-session', async (req: Request, res: Respon
 app.get('/api/stripe/verify-session', async (req: Request, res: Response) => {
   const sessionId = String(req.query.session_id || '');
   const result = await handleVerifySession(sessionId);
+  res.status(result.status).json(result.body);
+});
+
+// Admin Telegram bot notification settings (Firebase Admin Bearer token required)
+app.get('/api/telegram/config', async (req: Request, res: Response) => {
+  const result = await handleGetTelegramConfig(req.headers);
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/telegram/config', async (req: Request, res: Response) => {
+  const result = await handleEncryptTelegramConfig(
+    req.body as Record<string, unknown> | undefined,
+    req.headers
+  );
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/telegram/test', async (req: Request, res: Response) => {
+  const result = await handleTestTelegramNotification(
+    req.body as Record<string, unknown> | undefined,
+    req.headers
+  );
   res.status(result.status).json(result.body);
 });
 

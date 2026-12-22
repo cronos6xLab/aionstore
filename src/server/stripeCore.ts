@@ -25,6 +25,10 @@ import type {
   ShippingAddress,
   StoreConfig,
 } from '../types.ts';
+import {
+  sendTelegramOrderCreatedNotification,
+  sendTelegramPaymentStatusNotification,
+} from './telegramCore.ts';
 
 const VALID_SIZES = new Set<BottleSize>(['30ml', '100ml']);
 const VALID_CONCS = new Set<ConcentrationKey>(['edp', '33', '42', '50']);
@@ -668,6 +672,18 @@ export async function handleCreateCheckoutSession(
       }
     }
 
+    await sendTelegramOrderCreatedNotification({
+      folio,
+      customer,
+      items: verifiedItems,
+      subtotal: Number(totals.subtotal.toFixed(2)),
+      discount: Number(totals.discount.toFixed(2)),
+      couponCode: matchedCoupon?.code || '',
+      shippingCost: Number(totals.shippingCost.toFixed(2)),
+      freeShipping: totals.freeShipping,
+      total: Number(totals.total.toFixed(2)),
+    });
+
     return {
       status: 200,
       body: {
@@ -743,18 +759,40 @@ export async function handleVerifySession(sessionIdRaw: string): Promise<ApiResu
     const rawVoucherUrl = oxxoDetails?.hosted_voucher_url || '';
     const safeVoucherUrl = rawVoucherUrl.startsWith('https://') ? rawVoucherUrl : '';
 
+    const folio = session.metadata?.folio || session.client_reference_id || '';
+    const amountTotal = Number(((session.amount_total || 0) / 100).toFixed(2));
+    const currency = (session.currency || 'mxn').toUpperCase();
+    const customerName = session.metadata?.customerName || session.customer_details?.name || '';
+    const customerPhone = session.metadata?.customerPhone || '';
+    const couponCode = session.metadata?.couponCode || '';
+    const shippingAddress = session.metadata?.shippingAddress || '';
+
+    if (paymentStatus === 'pagado' || paymentStatus === 'oxxo_pendiente') {
+      await sendTelegramPaymentStatusNotification({
+        sessionId: session.id,
+        folio,
+        paymentStatus,
+        amountTotal,
+        currency,
+        customerName,
+        customerPhone,
+        couponCode,
+        shippingAddress,
+      });
+    }
+
     return {
       status: 200,
       body: {
         sessionId: session.id,
-        folio: session.metadata?.folio || session.client_reference_id || '',
+        folio,
         paymentStatus,
         stripePaymentStatus: session.payment_status,
         sessionStatus: session.status,
-        amountTotal: Number(((session.amount_total || 0) / 100).toFixed(2)),
-        currency: (session.currency || 'mxn').toUpperCase(),
-        customerName: session.metadata?.customerName || session.customer_details?.name || '',
-        shippingAddress: session.metadata?.shippingAddress || '',
+        amountTotal,
+        currency,
+        customerName,
+        shippingAddress,
         oxxoVoucherUrl: safeVoucherUrl,
       },
     };

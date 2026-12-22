@@ -252,6 +252,26 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidTelegramConfig(data) {
+      return data.keys().hasAll([
+          'enabled', 'notifyOnCheckout', 'notifyOnPaid', 'tokenHint', 'chatIdHint',
+          'iv', 'tag', 'data', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'enabled', 'notifyOnCheckout', 'notifyOnPaid', 'tokenHint', 'chatIdHint',
+          'iv', 'tag', 'data', 'updatedAt'
+        ])
+        && data.enabled is bool
+        && data.notifyOnCheckout is bool
+        && data.notifyOnPaid is bool
+        && data.tokenHint is string && data.tokenHint.size() <= 32
+        && data.chatIdHint is string && data.chatIdHint.size() <= 32
+        && data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 64
+        && data.tag is string && data.tag.size() >= 16 && data.tag.size() <= 64
+        && data.data is string && data.data.size() >= 16 && data.data.size() <= 2000
+        && data.updatedAt == request.time;
+    }
+
     // -------------------------------------------------------------------------
     // Storefront Catalog Collections (Public Read, Admin Write)
     // -------------------------------------------------------------------------
@@ -390,6 +410,19 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
         && isAdmin();
       allow delete: if isValidId(saleId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Telegram Encrypted Config Envelope (Server-Side Ciphertext Only, Admin Write)
+    // -------------------------------------------------------------------------
+    match /telegramConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'default';
+      allow list: if false;
+      allow create, update: if isValidId(configId)
+        && configId == 'default'
+        && isValidTelegramConfig(incoming())
+        && isAdmin();
+      allow delete: if isValidId(configId) && configId == 'default' && isAdmin();
     }
 
     // -------------------------------------------------------------------------

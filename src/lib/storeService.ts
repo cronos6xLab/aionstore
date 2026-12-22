@@ -1025,3 +1025,46 @@ export async function syncHistoricalOrdersToCollaboratorSales(
   }
 }
 
+// ============================================================================
+// ENCRYPTED TELEGRAM CONFIG ENVELOPE (ADMIN WRITE ONLY)
+// ============================================================================
+export interface EncryptedTelegramEnvelope {
+  enabled: boolean;
+  notifyOnCheckout: boolean;
+  notifyOnPaid: boolean;
+  tokenHint: string;
+  chatIdHint: string;
+  iv: string;
+  tag: string;
+  data: string;
+}
+
+export async function saveEncryptedTelegramConfig(
+  envelope: EncryptedTelegramEnvelope
+): Promise<void> {
+  try {
+    await setDoc(doc(db, 'telegramConfig', 'default'), {
+      enabled: Boolean(envelope.enabled),
+      notifyOnCheckout: Boolean(envelope.notifyOnCheckout),
+      notifyOnPaid: Boolean(envelope.notifyOnPaid),
+      tokenHint: String(envelope.tokenHint || '').slice(0, 32),
+      chatIdHint: String(envelope.chatIdHint || '').slice(0, 32),
+      iv: String(envelope.iv || '').slice(0, 64),
+      tag: String(envelope.tag || '').slice(0, 64),
+      data: String(envelope.data || '').slice(0, 2000),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'telegramConfig/default');
+  }
+}
+
+export async function deleteTelegramConfig(): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'telegramConfig', 'default'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, 'telegramConfig/default');
+  }
+}
+
+
