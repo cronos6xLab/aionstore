@@ -3,23 +3,37 @@ import { Loader2 } from 'lucide-react';
 
 const StorefrontApp = lazy(() => import('./apps/StorefrontApp'));
 const AdminApp = lazy(() => import('./apps/AdminApp'));
+const CollaboratorApp = lazy(() => import('./apps/CollaboratorApp'));
 
-function isAdminLocation(): boolean {
+type AppRoute = 'store' | 'admin' | 'collaborator';
+
+function detectAppRoute(): AppRoute {
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
-  return (
+  if (
     path === '/admin' ||
     path.startsWith('/admin/') ||
     hash === '#/admin' ||
     hash.startsWith('#/admin/')
-  );
+  ) {
+    return 'admin';
+  }
+  if (
+    path === '/aioncolab' ||
+    path.startsWith('/aioncolab/') ||
+    hash === '#/aioncolab' ||
+    hash.startsWith('#/aioncolab/')
+  ) {
+    return 'collaborator';
+  }
+  return 'store';
 }
 
 export default function App() {
-  const [isAdminRoute, setIsAdminRoute] = useState<boolean>(isAdminLocation);
+  const [route, setRoute] = useState<AppRoute>(detectAppRoute);
 
   useEffect(() => {
-    const syncRoute = () => setIsAdminRoute(isAdminLocation());
+    const syncRoute = () => setRoute(detectAppRoute());
     window.addEventListener('popstate', syncRoute);
     window.addEventListener('hashchange', syncRoute);
     return () => {
@@ -30,7 +44,7 @@ export default function App() {
 
   const handleNavigateStore = () => {
     window.history.pushState({}, '', '/');
-    setIsAdminRoute(false);
+    setRoute('store');
   };
 
   return (
@@ -44,8 +58,10 @@ export default function App() {
         </div>
       }
     >
-      {isAdminRoute ? (
+      {route === 'admin' ? (
         <AdminApp onNavigateStore={handleNavigateStore} />
+      ) : route === 'collaborator' ? (
+        <CollaboratorApp onNavigateStore={handleNavigateStore} />
       ) : (
         <StorefrontApp />
       )}

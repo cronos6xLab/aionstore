@@ -435,6 +435,127 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Collaborator": {
+      "title": "Collaborator",
+      "description": "Sales collaborator profile linked to a promo code with custom commission percentage and unique access code for /aioncolab.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "promoCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[A-Z0-9_-]+$"
+        },
+        "commissionRate": {
+          "type": "number"
+        },
+        "accessCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_-]+$"
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "promoCode",
+        "commissionRate",
+        "accessCode",
+        "active",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CollaboratorSale": {
+      "title": "CollaboratorSale",
+      "description": "PII-free sales summary projection linked to a promo code so collaborators can track sales and commissions without accessing customer personal data.",
+      "type": "object",
+      "properties": {
+        "folio": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9-]+$"
+        },
+        "promoCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 30,
+          "pattern": "^[A-Z0-9_-]+$"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "netSale": {
+          "type": "number"
+        },
+        "total": {
+          "type": "number"
+        },
+        "itemCount": {
+          "type": "number"
+        },
+        "itemsSummary": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pendiente_pago", "oxxo_pendiente", "pagado", "fallido", "reembolsado"]
+        },
+        "orderStatus": {
+          "type": "string",
+          "enum": ["pendiente", "nuevo", "confirmado", "preparando", "enviado", "entregado", "cancelado"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "folio",
+        "promoCode",
+        "subtotal",
+        "discount",
+        "netSale",
+        "total",
+        "itemCount",
+        "itemsSummary",
+        "paymentStatus",
+        "orderStatus",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -469,6 +590,14 @@
     "/admins/{adminId}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Authorized admin accounts for RBAC verification."
+    },
+    "/collaborators/{collabId}": {
+      "schema": { "$ref": "#/entities/Collaborator" },
+      "description": "Sales collaborators keyed by high-entropy access code; exact-ID get for portal login, admin-only list and full CRUD."
+    },
+    "/collaboratorSales/{saleId}": {
+      "schema": { "$ref": "#/entities/CollaboratorSale" },
+      "description": "PII-free sales projection keyed by orderId for collaborator commission tracking."
     }
   }
 }

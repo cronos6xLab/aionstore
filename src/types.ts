@@ -220,3 +220,32 @@ export interface ReviewInput {
   rating: number;
   comment: string;
 }
+
+export interface Collaborator {
+  id: string;
+  name: string;
+  promoCode: string;
+  commissionRate: number;
+  accessCode: string;
+  active: boolean;
+  notes: string;
+  createdAt?: { seconds: number; nanoseconds: number } | Date | null;
+  updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
+}
+
+export interface CollaboratorSale {
+  id: string;
+  folio: string;
+  promoCode: string;
+  subtotal: number;
+  discount: number;
+  netSale: number;
+  total: number;
+  itemCount: number;
+  itemsSummary: string;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  createdAt?: { seconds: number; nanoseconds: number } | Date | null;
+  updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
+}
+

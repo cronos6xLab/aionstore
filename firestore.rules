@@ -212,6 +212,46 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidCollaborator(data) {
+      return data.keys().hasAll([
+          'name', 'promoCode', 'commissionRate', 'accessCode', 'active', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'promoCode', 'commissionRate', 'accessCode', 'active', 'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 100
+        && data.promoCode is string && data.promoCode.size() >= 2 && data.promoCode.size() <= 30 && data.promoCode.matches('^[A-Z0-9_\\-]+$')
+        && data.commissionRate is number && data.commissionRate >= 0 && data.commissionRate <= 100
+        && data.accessCode is string && data.accessCode.size() >= 6 && data.accessCode.size() <= 32 && data.accessCode.matches('^[A-Z0-9_\\-]+$')
+        && data.active is bool
+        && data.notes is string && data.notes.size() <= 300
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCollaboratorSale(data) {
+      return data.keys().hasAll([
+          'folio', 'promoCode', 'subtotal', 'discount', 'netSale', 'total',
+          'itemCount', 'itemsSummary', 'paymentStatus', 'orderStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'folio', 'promoCode', 'subtotal', 'discount', 'netSale', 'total',
+          'itemCount', 'itemsSummary', 'paymentStatus', 'orderStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
+        && data.promoCode is string && data.promoCode.size() >= 2 && data.promoCode.size() <= 30 && data.promoCode.matches('^[A-Z0-9_\\-]+$')
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.discount is number && data.discount >= 0 && data.discount <= 500000
+        && data.netSale is number && data.netSale >= 0 && data.netSale <= 500000
+        && data.total is number && data.total >= 0 && data.total <= 500000
+        && data.itemCount is int && data.itemCount >= 1 && data.itemCount <= 200
+        && data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 240
+        && isValidPaymentStatus(data.paymentStatus)
+        && isValidOrderStatus(data.orderStatus)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // -------------------------------------------------------------------------
     // Storefront Catalog Collections (Public Read, Admin Write)
     // -------------------------------------------------------------------------
@@ -304,6 +344,52 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'verifiedPurchase', 'updatedAt'])
         && isAdmin();
       allow delete: if isValidId(reviewId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collaborators Portal (Keyed by High-Entropy Access Code; Admin CRUD)
+    // -------------------------------------------------------------------------
+    match /collaborators/{collabId} {
+      allow get: if isValidId(collabId) && collabId.size() >= 6;
+      allow list: if isAdmin();
+      allow create: if isValidId(collabId)
+        && isValidCollaborator(incoming())
+        && incoming().accessCode == collabId
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if isValidId(collabId)
+        && isValidCollaborator(incoming())
+        && incoming().accessCode == collabId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'promoCode', 'commissionRate', 'active', 'notes', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(collabId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Collaborator Sales Projection (PII-Free Summary for /aioncolab)
+    // -------------------------------------------------------------------------
+    match /collaboratorSales/{saleId} {
+      allow get: if isValidId(saleId) && isAdmin();
+      allow list: if isAdmin() || (resource.data.promoCode is string && resource.data.promoCode.size() >= 2 && resource.data.promoCode.size() <= 30);
+      allow create: if isValidId(saleId)
+        && isValidCollaboratorSale(incoming())
+        && (
+          isAdmin()
+          || (
+            incoming().orderStatus == 'pendiente'
+            && incoming().paymentStatus == 'pendiente_pago'
+            && incoming().createdAt == request.time
+          )
+        );
+      allow update: if isValidId(saleId)
+        && isValidCollaboratorSale(incoming())
+        && incoming().folio == existing().folio
+        && incoming().promoCode == existing().promoCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
+        && isAdmin();
+      allow delete: if isValidId(saleId) && isAdmin();
     }
 
     // -------------------------------------------------------------------------

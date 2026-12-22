@@ -40,6 +40,23 @@
     -webkit-tap-highlight-color: transparent;
   }
 
+  /* Prevent iOS Safari auto-zoom on form fields across Storefront, Admin, and Collaborator panels */
+  @supports (-webkit-touch-callout: none) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
+  @media screen and (max-width: 767px) {
+    input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
+  }
+
   :focus-visible {
     outline: 2px solid #6c47ff;
     outline-offset: 2px;

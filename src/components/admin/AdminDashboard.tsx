@@ -14,6 +14,7 @@ import {
   ShieldAlert,
   Sliders,
   Star,
+  Users,
   X,
 } from 'lucide-react';
 import { auth, googleProvider } from '../../lib/firebase';
@@ -21,12 +22,14 @@ import {
   checkIsAdminUser,
   seedDefaultCatalogToFirestore,
   subscribeAllReviews,
+  subscribeCollaborators,
   subscribeOrders,
 } from '../../lib/storeService';
 import type {
   Aroma,
   BodyCareProduct,
   BottleModel,
+  Collaborator,
   Order,
   PromoCode,
   Review,
@@ -35,6 +38,7 @@ import type {
 import { BrandLogo } from '../BrandLogo';
 import { AromasModule } from './AromasModule';
 import { BodyCarePromosModule } from './BodyCarePromosModule';
+import { CollaboratorsModule } from './CollaboratorsModule';
 import { OrderHistoryModule } from './OrderHistoryModule';
 import { OrdersModule } from './OrdersModule';
 import { PricingBottlesModule } from './PricingBottlesModule';
@@ -52,7 +56,15 @@ interface AdminDashboardProps {
   onNotify: (msg: string) => void;
 }
 
-type AdminSection = 'orders' | 'history' | 'reviews' | 'aromas' | 'pricing' | 'promos' | 'settings';
+type AdminSection =
+  | 'orders'
+  | 'history'
+  | 'collaborators'
+  | 'reviews'
+  | 'aromas'
+  | 'pricing'
+  | 'promos'
+  | 'settings';
 
 const NAV_ITEMS: Array<{
   id: AdminSection;
@@ -62,6 +74,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'orders', label: 'Pedidos y métricas', breadcrumb: 'Panel / Pedidos', icon: LayoutDashboard },
   { id: 'history', label: 'Historial de pedidos', breadcrumb: 'Panel / Historial de Pedidos', icon: History },
+  { id: 'collaborators', label: 'Colaboradores', breadcrumb: 'Panel / Colaboradores (/aioncolab)', icon: Users },
   { id: 'reviews', label: 'Reseñas', breadcrumb: 'Panel / Moderación de Reseñas', icon: Star },
   { id: 'aromas', label: 'Catálogo de aromas', breadcrumb: 'Panel / Aromas', icon: Droplets },
   { id: 'pricing', label: 'Frascos y precios', breadcrumb: 'Panel / Frascos y Precios', icon: Sliders },
@@ -91,6 +104,8 @@ export function AdminDashboard({
   const [ordersLoading, setOrdersLoading] = useState(true);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [reviewsLoading, setReviewsLoading] = useState(true);
+  const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
+  const [collaboratorsLoading, setCollaboratorsLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
 
   useEffect(() => {
@@ -111,6 +126,7 @@ export function AdminDashboard({
     if (!authReady || !isAdmin) return;
     setOrdersLoading(true);
     setReviewsLoading(true);
+    setCollaboratorsLoading(true);
     const unsubOrders = subscribeOrders(
       (list) => {
         setOrders(list);
@@ -129,9 +145,19 @@ export function AdminDashboard({
         setReviewsLoading(false);
       }
     );
+    const unsubCollaborators = subscribeCollaborators(
+      (list) => {
+        setCollaborators(list);
+        setCollaboratorsLoading(false);
+      },
+      () => {
+        setCollaboratorsLoading(false);
+      }
+    );
     return () => {
       unsubOrders();
       unsubReviews();
+      unsubCollaborators();
     };
   }, [authReady, isAdmin]);
 
@@ -152,6 +178,7 @@ export function AdminDashboard({
     await signOut(auth);
     setOrders([]);
     setReviews([]);
+    setCollaborators([]);
     onNotify('Sesión cerrada');
   };
 
@@ -505,6 +532,16 @@ export function AdminDashboard({
             <OrderHistoryModule
               orders={orders}
               loading={ordersLoading}
+              onNotify={onNotify}
+            />
+          )}
+
+          {section === 'collaborators' && (
+            <CollaboratorsModule
+              collaborators={collaborators}
+              promoCodes={promoCodes}
+              orders={orders}
+              loading={collaboratorsLoading}
               onNotify={onNotify}
             />
           )}

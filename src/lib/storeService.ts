@@ -9,6 +9,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
@@ -26,6 +27,8 @@ import type {
   BodyCareProduct,
   BottleModel,
   CartItem,
+  Collaborator,
+  CollaboratorSale,
   CustomerCheckoutInput,
   Order,
   OrderStatus,
@@ -275,6 +278,29 @@ export async function createCustomerOrder(params: {
 
   try {
     await setDoc(doc(db, 'orders', orderId), payload);
+    const cleanPromo = payload.couponCode.replace(/[^A-Z0-9_-]/g, '');
+    if (cleanPromo.length >= 2) {
+      const { itemCount, itemsSummary } = buildCollaboratorSaleSummary(payload.items);
+      const netSale = Math.max(0, Number((payload.subtotal - payload.discount).toFixed(2)));
+      try {
+        await setDoc(doc(db, 'collaboratorSales', orderId), {
+          folio,
+          promoCode: cleanPromo,
+          subtotal: payload.subtotal,
+          discount: payload.discount,
+          netSale,
+          total: payload.total,
+          itemCount,
+          itemsSummary,
+          paymentStatus: 'pendiente_pago' as PaymentStatus,
+          orderStatus: 'pendiente' as OrderStatus,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (collabErr) {
+        console.warn('Collaborator sale projection skipped:', collabErr);
+      }
+    }
     return { id: orderId, folio };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -542,6 +568,24 @@ export async function updateOrderStatusAndNotes(
       updatePayload.paymentStatus = paymentStatus;
     }
     await updateDoc(doc(db, 'orders', orderId), updatePayload);
+
+    // Sync PII-free collaborator sale status if this order used a promo code
+    try {
+      const saleRef = doc(db, 'collaboratorSales', orderId);
+      const saleSnap = await getDoc(saleRef);
+      if (saleSnap.exists()) {
+        const saleUpdate: Record<string, unknown> = {
+          orderStatus: status,
+          updatedAt: serverTimestamp(),
+        };
+        if (paymentStatus) {
+          saleUpdate.paymentStatus = paymentStatus;
+        }
+        await updateDoc(saleRef, saleUpdate);
+      }
+    } catch (syncErr) {
+      console.warn('Collaborator sale status sync skipped:', syncErr);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
   }
@@ -550,6 +594,11 @@ export async function updateOrderStatusAndNotes(
 export async function deleteOrder(orderId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'orders', orderId));
+    try {
+      await deleteDoc(doc(db, 'collaboratorSales', orderId));
+    } catch {
+      // No collaborator sale doc existed for this order
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
   }
@@ -668,3 +717,311 @@ export async function deleteReview(reviewId: string): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, `reviews/${reviewId}`);
   }
 }
+
+// ============================================================================
+// COLLABORATORS PORTAL (/aioncolab) & PII-FREE SALES PROJECTION
+// ============================================================================
+function buildCollaboratorSaleSummary(items: CartItem[]): {
+  itemCount: number;
+  itemsSummary: string;
+} {
+  let itemCount = 0;
+  const labels: string[] = [];
+
+  for (const item of items) {
+    if (item.type === 'individual') {
+      const qty = Math.max(1, Math.round(item.quantity || 1));
+      itemCount += qty;
+      labels.push(`${qty}× ${item.aromaNombre} (${item.size})`);
+    } else if (item.type === 'promo') {
+      const qty = Math.max(1, Math.round(item.required || 1));
+      itemCount += qty;
+      labels.push(`Paquete ${item.required}×${item.payFor} (${item.volume})`);
+    } else if (item.type === 'bodycare') {
+      const qty = Math.max(1, Math.round(item.quantity || 1));
+      itemCount += qty;
+      labels.push(`${qty}× ${item.productName}`);
+    }
+  }
+
+  const safeCount = Math.max(1, Math.min(200, itemCount || 1));
+  const summaryRaw =
+    labels.length > 0 ? labels.join(' · ') : `${safeCount} artículo(s) Aion Parfum`;
+  return {
+    itemCount: safeCount,
+    itemsSummary: summaryRaw.slice(0, 240),
+  };
+}
+
+export function generateCollaboratorAccessCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let partA = '';
+  let partB = '';
+  for (let i = 0; i < 4; i++) {
+    partA += alphabet[bytes[i] % alphabet.length];
+    partB += alphabet[bytes[i + 4] % alphabet.length];
+  }
+  return `AION-${partA}-${partB}`;
+}
+
+export function normalizeAccessCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+}
+
+export function subscribeCollaborators(
+  onData: (collaborators: Collaborator[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const q = query(collection(db, 'collaborators'), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: Collaborator[] = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<Collaborator, 'id'>) }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'es'));
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+      try {
+        handleFirestoreError(error, OperationType.LIST, 'collaborators');
+      } catch {
+        // Logged via handleFirestoreError
+      }
+    }
+  );
+}
+
+export async function saveCollaborator(
+  input: {
+    name: string;
+    promoCode: string;
+    commissionRate: number;
+    accessCode: string;
+    active: boolean;
+    notes: string;
+  },
+  existingCollab?: Collaborator | null
+): Promise<string> {
+  const cleanName = input.name.trim().slice(0, 100);
+  if (cleanName.length < 2) {
+    throw new Error('El nombre del colaborador debe tener al menos 2 caracteres.');
+  }
+
+  const cleanPromo = input.promoCode
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 30);
+  if (cleanPromo.length < 2) {
+    throw new Error('Selecciona o escribe un código promocional válido (mín. 2 caracteres).');
+  }
+
+  const cleanAccess = normalizeAccessCode(input.accessCode);
+  if (cleanAccess.length < 6) {
+    throw new Error('El código de acceso debe tener al menos 6 caracteres.');
+  }
+
+  const cleanRate = Math.max(
+    0,
+    Math.min(100, Number(Number(input.commissionRate).toFixed(2)) || 0)
+  );
+  const cleanNotes = (input.notes || '').trim().slice(0, 300);
+
+  try {
+    // Same access code -> clean in-place update preserving createdAt
+    if (existingCollab && existingCollab.accessCode === cleanAccess) {
+      await updateDoc(doc(db, 'collaborators', cleanAccess), {
+        name: cleanName,
+        promoCode: cleanPromo,
+        commissionRate: cleanRate,
+        active: Boolean(input.active),
+        notes: cleanNotes,
+        updatedAt: serverTimestamp(),
+      });
+      return cleanAccess;
+    }
+
+    // Creating new OR rotating access code -> verify uniqueness
+    const targetRef = doc(db, 'collaborators', cleanAccess);
+    const existingTarget = await getDoc(targetRef);
+    if (existingTarget.exists()) {
+      throw new Error('Ese código de acceso ya está asignado a otro colaborador. Genera uno nuevo.');
+    }
+
+    const batch = writeBatch(db);
+    const ts = serverTimestamp();
+    batch.set(targetRef, {
+      name: cleanName,
+      promoCode: cleanPromo,
+      commissionRate: cleanRate,
+      accessCode: cleanAccess,
+      active: Boolean(input.active),
+      notes: cleanNotes,
+      createdAt: ts,
+      updatedAt: ts,
+    });
+
+    if (existingCollab && existingCollab.id && existingCollab.id !== cleanAccess) {
+      batch.delete(doc(db, 'collaborators', existingCollab.id));
+    }
+
+    await batch.commit();
+    return cleanAccess;
+  } catch (error) {
+    if (error instanceof Error && error.message.includes('código de acceso')) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.WRITE, `collaborators/${cleanAccess}`);
+  }
+}
+
+export async function deleteCollaborator(accessCodeId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'collaborators', accessCodeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `collaborators/${accessCodeId}`);
+  }
+}
+
+export async function lookupCollaboratorByAccessCode(
+  rawAccessCode: string
+): Promise<Collaborator | null> {
+  const cleanCode = normalizeAccessCode(rawAccessCode);
+  if (cleanCode.length < 6) return null;
+  try {
+    const snap = await getDoc(doc(db, 'collaborators', cleanCode));
+    if (!snap.exists()) return null;
+    return {
+      id: snap.id,
+      ...(snap.data() as Omit<Collaborator, 'id'>),
+    };
+  } catch (error) {
+    console.warn('Collaborator lookup failed:', error);
+    return null;
+  }
+}
+
+function getSaleTimestampMs(createdAt: CollaboratorSale['createdAt']): number {
+  if (!createdAt) return 0;
+  if (createdAt instanceof Date) return createdAt.getTime();
+  if (typeof createdAt === 'object' && 'seconds' in createdAt) {
+    return createdAt.seconds * 1000;
+  }
+  return 0;
+}
+
+export function subscribeCollaboratorSalesByPromoCode(
+  promoCode: string,
+  onData: (sales: CollaboratorSale[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cleanPromo = promoCode
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 30);
+
+  if (cleanPromo.length < 2) {
+    onData([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, 'collaboratorSales'),
+    where('promoCode', '==', cleanPromo),
+    limit(200)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CollaboratorSale[] = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<CollaboratorSale, 'id'>) }))
+        .sort((a, b) => getSaleTimestampMs(b.createdAt) - getSaleTimestampMs(a.createdAt));
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+      console.warn('Collaborator sales listener warning:', error.message);
+    }
+  );
+}
+
+export async function syncHistoricalOrdersToCollaboratorSales(
+  orders: Order[]
+): Promise<number> {
+  const eligible = orders.filter((o) => {
+    const code = (o.couponCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+    return code.length >= 2 && Boolean(o.id) && Boolean(o.folio);
+  });
+
+  if (eligible.length === 0) return 0;
+
+  let synced = 0;
+  const chunkSize = 400;
+  try {
+    for (let i = 0; i < eligible.length; i += chunkSize) {
+      const chunk = eligible.slice(i, i + chunkSize);
+      const batch = writeBatch(db);
+      const ts = serverTimestamp();
+
+      for (const order of chunk) {
+        const cleanPromo = order.couponCode
+          .trim()
+          .toUpperCase()
+          .replace(/[^A-Z0-9_-]/g, '')
+          .slice(0, 30);
+        const { itemCount, itemsSummary } = buildCollaboratorSaleSummary(order.items || []);
+        const subtotal = Math.max(0, Number((order.subtotal || 0).toFixed(2)));
+        const discount = Math.max(0, Number((order.discount || 0).toFixed(2)));
+        const netSale = Math.max(0, Number((subtotal - discount).toFixed(2)));
+        const total = Math.max(0, Number((order.total || 0).toFixed(2)));
+        const paymentStatus: PaymentStatus = order.paymentStatus || 'pendiente_pago';
+        const orderStatus: OrderStatus = order.status || 'pendiente';
+
+        let createdAtVal: unknown = ts;
+        if (order.createdAt instanceof Date) {
+          createdAtVal = Timestamp.fromDate(order.createdAt);
+        } else if (
+          order.createdAt &&
+          typeof order.createdAt === 'object' &&
+          'seconds' in order.createdAt
+        ) {
+          createdAtVal = new Timestamp(
+            order.createdAt.seconds,
+            order.createdAt.nanoseconds || 0
+          );
+        }
+
+        batch.set(doc(db, 'collaboratorSales', order.id), {
+          folio: order.folio.trim().toUpperCase().slice(0, 40),
+          promoCode: cleanPromo,
+          subtotal,
+          discount,
+          netSale,
+          total,
+          itemCount,
+          itemsSummary,
+          paymentStatus,
+          orderStatus,
+          createdAt: createdAtVal,
+          updatedAt: ts,
+        });
+        synced += 1;
+      }
+
+      await batch.commit();
+    }
+    return synced;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'collaboratorSales');
+  }
+}
+
