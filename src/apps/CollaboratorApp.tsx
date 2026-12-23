@@ -19,10 +19,8 @@ import { BrandLogo } from '../components/BrandLogo';
 import { db } from '../lib/firebase';
 import { formatMXN } from '../lib/pricing';
 import {
-  lookupCollaboratorByAccessCode,
   normalizeAccessCode,
-  subscribeCollaboratorSalesByPromoCode,
-  subscribePromoCodes,
+  subscribeCollaboratorSalesByChannel,
 } from '../lib/storeService';
 import type { Collaborator, CollaboratorSale, PromoCode } from '../types';
 
@@ -33,6 +31,43 @@ interface CollaboratorAppProps {
 const SESSION_STORAGE_KEY = 'aion_colab_access_code';
 
 type SalesFilter = 'all' | 'confirmed' | 'pending' | 'cancelled';
+
+interface CollaboratorLoginResult {
+  ok: boolean;
+  collaborator?: Collaborator;
+  linkedPromo?: PromoCode | null;
+  channelId?: string;
+  error?: string;
+}
+
+async function authenticateCollaboratorCode(
+  accessCode: string
+): Promise<CollaboratorLoginResult> {
+  const resp = await fetch('/api/collaborator/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ accessCode }),
+  });
+  const data = (await resp.json().catch(() => null)) as {
+    collaborator?: Collaborator;
+    linkedPromo?: PromoCode | null;
+    channelId?: string;
+    error?: string;
+  } | null;
+
+  if (!resp.ok || !data?.collaborator || !data?.channelId) {
+    return {
+      ok: false,
+      error: data?.error || 'Código de acceso no válido o expirado.',
+    };
+  }
+  return {
+    ok: true,
+    collaborator: data.collaborator,
+    linkedPromo: data.linkedPromo ?? null,
+    channelId: data.channelId,
+  };
+}
 
 function isSaleCancelledOrFailed(sale: CollaboratorSale): boolean {
   return (
@@ -106,8 +141,9 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
   const [accessInput, setAccessInput] = useState('');
   const [activeCode, setActiveCode] = useState<string | null>(null);
   const [collaborator, setCollaborator] = useState<Collaborator | null>(null);
+  const [linkedPromo, setLinkedPromo] = useState<PromoCode | null>(null);
+  const [channelId, setChannelId] = useState<string | null>(null);
   const [sales, setSales] = useState<CollaboratorSale[]>([]);
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>([]);
   const [booting, setBooting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [salesLoading, setSalesLoading] = useState(false);
@@ -125,11 +161,6 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
     );
   };
 
-  // Load promo codes so we can show customer discount % next to collaborator's promo code
-  useEffect(() => {
-    return subscribePromoCodes((list) => setPromoCodes(list));
-  }, []);
-
   // Restore session from sessionStorage or URL query ?code=...
   useEffect(() => {
     let cancelled = false;
@@ -141,15 +172,24 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
         const candidate = normalizeAccessCode(queryCode || savedCode || '');
 
         if (candidate.length >= 6) {
-          const found = await lookupCollaboratorByAccessCode(candidate);
-          if (!cancelled && found && found.active) {
-            setCollaborator(found);
-            setActiveCode(found.accessCode);
-            window.sessionStorage.setItem(SESSION_STORAGE_KEY, found.accessCode);
-          } else if (!cancelled && savedCode) {
-            window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+          const authRes = await authenticateCollaboratorCode(candidate);
+          if (!cancelled && authRes.ok && authRes.collaborator && authRes.channelId) {
+            setCollaborator(authRes.collaborator);
+            setLinkedPromo(authRes.linkedPromo ?? null);
+            setChannelId(authRes.channelId);
+            setActiveCode(authRes.collaborator.accessCode);
+            window.sessionStorage.setItem(SESSION_STORAGE_KEY, authRes.collaborator.accessCode);
+          } else if (!cancelled) {
+            if (savedCode) {
+              window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+            }
+            if (queryCode && authRes.error) {
+              setErrorMsg(authRes.error);
+            }
           }
         }
+      } catch {
+        // Leave login screen ready if network is offline momentarily
       } finally {
         if (!cancelled) setBooting(false);
       }
@@ -160,15 +200,18 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
     };
   }, []);
 
-  // Real-time listener on collaborator profile (reflects admin commissionRate or active changes live!)
+  // Real-time listener on collaborator profile (reflects admin commissionRate or active changes live)
   useEffect(() => {
     if (!activeCode) return;
+    let activePromoSnapshot = collaborator?.promoCode || '';
     const unsub = onSnapshot(
       doc(db, 'collaborators', activeCode),
       (snap) => {
         if (!snap.exists()) {
           window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
           setCollaborator(null);
+          setLinkedPromo(null);
+          setChannelId(null);
           setActiveCode(null);
           setErrorMsg('Tu código de acceso ya no es válido o fue actualizado por el administrador.');
           return;
@@ -177,11 +220,27 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
         if (!data.active) {
           window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
           setCollaborator(null);
+          setLinkedPromo(null);
+          setChannelId(null);
           setActiveCode(null);
           setErrorMsg('Tu acceso se encuentra pausado temporalmente. Contacta al administrador.');
           return;
         }
         setCollaborator(data);
+        if (
+          activePromoSnapshot &&
+          data.promoCode.trim().toUpperCase() !== activePromoSnapshot.trim().toUpperCase()
+        ) {
+          activePromoSnapshot = data.promoCode;
+          void authenticateCollaboratorCode(activeCode).then((res) => {
+            if (res.ok && res.channelId) {
+              setChannelId(res.channelId);
+              setLinkedPromo(res.linkedPromo ?? null);
+            }
+          });
+        } else {
+          activePromoSnapshot = data.promoCode;
+        }
       },
       () => {
         // Keep current collaborator state if offline momentarily
@@ -190,15 +249,15 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
     return unsub;
   }, [activeCode]);
 
-  // Real-time listener on PII-free collaboratorSales matching collaborator.promoCode
+  // Real-time listener on PII-free scoped collaboratorChannels/{channelId}/sales
   useEffect(() => {
-    if (!collaborator?.promoCode) {
+    if (!channelId) {
       setSales([]);
       return;
     }
     setSalesLoading(true);
-    const unsub = subscribeCollaboratorSalesByPromoCode(
-      collaborator.promoCode,
+    const unsub = subscribeCollaboratorSalesByChannel(
+      channelId,
       (list) => {
         setSales(list);
         setSalesLoading(false);
@@ -208,7 +267,7 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
       }
     );
     return unsub;
-  }, [collaborator?.promoCode]);
+  }, [channelId]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -221,18 +280,18 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
 
     setSubmitting(true);
     try {
-      const found = await lookupCollaboratorByAccessCode(normalized);
-      if (!found) {
-        setErrorMsg('Código de acceso no encontrado. Verifica que esté escrito correctamente.');
+      const authRes = await authenticateCollaboratorCode(normalized);
+      if (!authRes.ok || !authRes.collaborator || !authRes.channelId) {
+        setErrorMsg(
+          authRes.error || 'Código de acceso no encontrado. Verifica que esté escrito correctamente.'
+        );
         return;
       }
-      if (!found.active) {
-        setErrorMsg('Este código de acceso está pausado. Contacta al administrador.');
-        return;
-      }
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, found.accessCode);
-      setCollaborator(found);
-      setActiveCode(found.accessCode);
+      window.sessionStorage.setItem(SESSION_STORAGE_KEY, authRes.collaborator.accessCode);
+      setCollaborator(authRes.collaborator);
+      setLinkedPromo(authRes.linkedPromo ?? null);
+      setChannelId(authRes.channelId);
+      setActiveCode(authRes.collaborator.accessCode);
       setAccessInput('');
     } catch {
       setErrorMsg('No se pudo verificar el código. Revisa tu conexión e inténtalo de nuevo.');
@@ -244,19 +303,12 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
   const handleSignOut = () => {
     window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
     setCollaborator(null);
+    setLinkedPromo(null);
+    setChannelId(null);
     setActiveCode(null);
     setSales([]);
     setFilter('all');
   };
-
-  const linkedPromo = useMemo(() => {
-    if (!collaborator) return null;
-    return (
-      promoCodes.find(
-        (p) => p.code.trim().toUpperCase() === collaborator.promoCode.trim().toUpperCase()
-      ) || null
-    );
-  }, [collaborator, promoCodes]);
 
   const metrics = useMemo(() => {
     const rate = collaborator?.commissionRate ?? 20;

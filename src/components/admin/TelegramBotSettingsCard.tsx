@@ -32,6 +32,7 @@ interface TelegramConfigResponse {
   tokenHint: string;
   chatIdHint: string;
   keyAvailable: boolean;
+  usingDedicatedKey?: boolean;
   decryptionFailed?: boolean;
   error?: string;
 }
@@ -41,6 +42,7 @@ export function TelegramBotSettingsCard({ onNotify }: TelegramBotSettingsCardPro
   const [configured, setConfigured] = useState(false);
   const [source, setSource] = useState<'firestore' | 'env' | 'none'>('none');
   const [keyAvailable, setKeyAvailable] = useState(true);
+  const [usingDedicatedKey, setUsingDedicatedKey] = useState(true);
   const [decryptionFailed, setDecryptionFailed] = useState(false);
 
   const [enabled, setEnabled] = useState(true);
@@ -96,6 +98,7 @@ export function TelegramBotSettingsCard({ onNotify }: TelegramBotSettingsCardPro
       setChatIdInput(data.chatId || '');
       setTokenHint(data.tokenHint || '');
       setKeyAvailable(data.keyAvailable !== false);
+      setUsingDedicatedKey(data.usingDedicatedKey !== false);
       setDecryptionFailed(Boolean(data.decryptionFailed));
     } catch (err) {
       setFeedback({
@@ -314,6 +317,15 @@ export function TelegramBotSettingsCard({ onNotify }: TelegramBotSettingsCardPro
             </div>
           )}
 
+          {keyAvailable && !usingDedicatedKey && (
+            <div className="flex items-start gap-2.5 text-xs text-[#92400e] bg-[#fffbeb] border border-[#fde68a] rounded-[10px] px-3.5 py-3">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                <strong>Recomendación de seguridad:</strong> actualmente el token de Telegram se cifra usando tu clave de Stripe. Define una variable dedicada <code className="font-mono">TELEGRAM_CONFIG_KEY</code> antes de cambiar Stripe de modo pruebas (<code className="font-mono">sk_test_</code>) a producción (<code className="font-mono">sk_live_</code>) para no tener que volver a guardar el bot ni perder los canales de colaboradores.
+              </span>
+            </div>
+          )}
+
           {decryptionFailed && (
             <div className="flex items-start gap-2.5 text-xs text-[#92400e] bg-[#fffbeb] border border-[#fde68a] rounded-[10px] px-3.5 py-3">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
@@ -368,7 +380,7 @@ export function TelegramBotSettingsCard({ onNotify }: TelegramBotSettingsCardPro
                       ? 'Dejar vacío para conservar el token actual'
                       : '123456789:AAHxxxxxxxxxxxxxxxxxxxx'
                   }
-                  className="w-full pl-3 pr-10 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
+                  className="w-full pl-3 pr-10 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
                 />
                 <button
                   type="button"
@@ -398,7 +410,7 @@ export function TelegramBotSettingsCard({ onNotify }: TelegramBotSettingsCardPro
                   setChatIdInput(e.target.value.replace(/[^0-9-]/g, '').slice(0, 20))
                 }
                 placeholder="Ej. 123456789 o -1001234567890"
-                className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
+                className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] font-mono text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-colors"
               />
             </div>
           </div>

@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { auth } from '../../lib/firebase';
 import { formatMXN } from '../../lib/pricing';
 import {
   deleteCollaborator,
@@ -311,7 +312,49 @@ export function CollaboratorsModule({
   const handleSyncHistory = async () => {
     setSyncing(true);
     try {
-      const count = await syncHistoricalOrdersToCollaboratorSales(orders);
+      const uniqueCodes = Array.from(
+        new Set(
+          orders
+            .map((o) =>
+              (o.couponCode || '')
+                .trim()
+                .toUpperCase()
+                .replace(/[^A-Z0-9_-]/g, '')
+            )
+            .filter((code) => code.length >= 2)
+        )
+      );
+
+      if (uniqueCodes.length === 0) {
+        onNotify('No hay pedidos previos con código promocional para sincronizar');
+        return;
+      }
+
+      const user = auth.currentUser;
+      if (!user) {
+        onNotify('Tu sesión de administrador no está activa');
+        return;
+      }
+      const idToken = await user.getIdToken();
+      const resp = await fetch('/api/collaborator/channels', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ promoCodes: uniqueCodes }),
+      });
+      const data = (await resp.json().catch(() => null)) as {
+        channels?: Record<string, string>;
+        error?: string;
+      } | null;
+
+      if (!resp.ok || !data?.channels) {
+        onNotify(data?.error || 'No se pudieron obtener los canales privados de colaboradores');
+        return;
+      }
+
+      const count = await syncHistoricalOrdersToCollaboratorSales(orders, data.channels);
       if (count === 0) {
         onNotify('No hay pedidos previos con código promocional para sincronizar');
       } else {
@@ -738,7 +781,7 @@ export function CollaboratorsModule({
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
                   placeholder="Ej. Sofía Hernández"
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-sm text-[#131316] focus:border-[#6c47ff] focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-base sm:text-sm text-[#131316] focus:border-[#6c47ff] focus:outline-none"
                 />
               </div>
 
@@ -761,7 +804,7 @@ export function CollaboratorsModule({
                     required
                     value={form.promoCode}
                     onChange={(e) => setForm((f) => ({ ...f, promoCode: e.target.value }))}
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-sm text-[#131316] focus:border-[#6c47ff] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-base sm:text-sm text-[#131316] focus:border-[#6c47ff] focus:outline-none"
                   >
                     <option value="">Selecciona un cupón...</option>
                     {promoCodes.map((p) => {
@@ -793,7 +836,7 @@ export function CollaboratorsModule({
                       }))
                     }
                     placeholder="Ej. PECH10"
-                    className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-sm font-mono uppercase text-[#131316] focus:border-[#6c47ff] focus:outline-none"
+                    className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-base sm:text-sm font-mono uppercase text-[#131316] focus:border-[#6c47ff] focus:outline-none"
                   />
                 )}
                 <p className="text-[11px] text-[#747686] mt-1">
@@ -817,7 +860,7 @@ export function CollaboratorsModule({
                       onChange={(e) =>
                         setForm((f) => ({ ...f, commissionRate: e.target.value }))
                       }
-                      className="w-full pl-3.5 pr-9 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-sm font-mono text-[#131316] focus:border-[#6c47ff] focus:outline-none"
+                      className="w-full pl-3.5 pr-9 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-base sm:text-sm font-mono text-[#131316] focus:border-[#6c47ff] focus:outline-none"
                     />
                     <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-[#747686]">
                       %
@@ -845,7 +888,7 @@ export function CollaboratorsModule({
                           accessCode: normalizeAccessCode(e.target.value),
                         }))
                       }
-                      className="w-full px-3 py-2.5 bg-[#f7f7f8] border border-[#d9d9de] rounded-[8px] text-xs font-mono uppercase text-[#131316] focus:border-[#6c47ff] focus:bg-white focus:outline-none"
+                      className="w-full px-3 py-2.5 bg-[#f7f7f8] border border-[#d9d9de] rounded-[8px] text-base sm:text-xs font-mono uppercase text-[#131316] focus:border-[#6c47ff] focus:bg-white focus:outline-none"
                     />
                     <button
                       type="button"
@@ -879,7 +922,7 @@ export function CollaboratorsModule({
                   value={form.notes}
                   onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
                   placeholder="Ej. Contacto WhatsApp, método de pago de comisiones, acuerdos..."
-                  className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-sm text-[#131316] focus:border-[#6c47ff] focus:outline-none resize-none"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] text-base sm:text-sm text-[#131316] focus:border-[#6c47ff] focus:outline-none resize-none"
                 />
               </div>
 

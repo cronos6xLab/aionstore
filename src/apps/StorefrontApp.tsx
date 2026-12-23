@@ -13,20 +13,20 @@ import {
   DEFAULT_AROMAS,
   DEFAULT_BODY_CARE,
   DEFAULT_BOTTLES,
-  DEFAULT_PROMO_CODES,
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
-import { buildWhatsAppSupportUrl } from '../lib/pricing';
+import { buildWhatsAppSupportUrl, getTotalCartUnits } from '../lib/pricing';
 import {
   getSavedCustomerAccessCode,
   isValidCustomerAccessCodeFormat,
+  lookupPromoCode,
   normalizeCustomerAccessCode,
   saveCustomerAccessCodeToDevice,
+  saveVerifiedPaymentSessionToBrowser,
   subscribeApprovedReviews,
   subscribeAromas,
   subscribeBodyCare,
   subscribeBottles,
-  subscribePromoCodes,
   subscribeStoreConfig,
 } from '../lib/storeService';
 import type {
@@ -48,10 +48,10 @@ export default function StorefrontApp() {
   const [showAnnouncement, setShowAnnouncement] = useState(true);
 
   const [config, setConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
+  const [catalogSeeded, setCatalogSeeded] = useState<boolean>(true);
   const [aromas, setAromas] = useState<Aroma[]>(DEFAULT_AROMAS);
   const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
   const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
   const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
 
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
@@ -78,11 +78,13 @@ export default function StorefrontApp() {
 
   useEffect(() => {
     const unsubs = [
-      subscribeStoreConfig((c) => setConfig(c)),
+      subscribeStoreConfig((c, exists) => {
+        setConfig(c);
+        setCatalogSeeded(exists);
+      }),
       subscribeAromas((list) => setAromas(list)),
       subscribeBottles((list) => setBottles(list)),
       subscribeBodyCare((list) => setBodyCare(list)),
-      subscribePromoCodes((list) => setPromoCodes(list)),
       subscribeApprovedReviews((list) => setApprovedReviews(list)),
     ];
     return () => unsubs.forEach((u) => u());
@@ -140,6 +142,9 @@ export default function StorefrontApp() {
           if (resp.ok && data?.sessionId) {
             setVerifiedSession(data as VerifiedStripeSession);
             setPaymentResultMode('success');
+            if (data.folio && data.paymentStatus) {
+              saveVerifiedPaymentSessionToBrowser(data.folio, data.paymentStatus);
+            }
             if (data.paymentStatus === 'pagado' || data.paymentStatus === 'oxxo_pendiente') {
               setCartItems([]);
               setAppliedCoupon(null);
@@ -197,13 +202,13 @@ export default function StorefrontApp() {
     );
   };
 
-  const handleApplyCoupon = (rawCode: string): { ok: boolean; message: string } => {
+  const handleApplyCoupon = async (
+    rawCode: string
+  ): Promise<{ ok: boolean; message: string }> => {
     const code = rawCode.trim().toUpperCase();
     if (!code) return { ok: false, message: 'Ingresa un código promocional.' };
-    const found = promoCodes.find(
-      (c) => c.code.toUpperCase() === code && c.active
-    );
-    if (!found) {
+    const found = await lookupPromoCode(code, catalogSeeded);
+    if (!found || !found.active) {
       return { ok: false, message: `El código "${code}" no es válido o no está activo.` };
     }
     setAppliedCoupon(found);
@@ -240,6 +245,13 @@ export default function StorefrontApp() {
     setCartOpen(true);
   };
 
+  const handleReorderItems = (newItems: CartItem[]) => {
+    if (newItems.length === 0) return;
+    setCartItems((prev) => [...prev, ...newItems]);
+    setMyOrdersOpen(false);
+    setCartOpen(true);
+  };
+
   const handleRemoveCartItem = (id: string) => {
     setCartItems((prev) => prev.filter((item) => item.id !== id));
     notify('Producto eliminado del carrito');
@@ -270,6 +282,9 @@ export default function StorefrontApp() {
   };
 
   const handlePaymentVerified = (session: VerifiedStripeSession) => {
+    if (session.folio && session.paymentStatus) {
+      saveVerifiedPaymentSessionToBrowser(session.folio, session.paymentStatus);
+    }
     setVerifiedSession(session);
     setPaymentResultMode('success');
     setCartItems([]);
@@ -277,6 +292,7 @@ export default function StorefrontApp() {
     notify(`Pago confirmado · Folio ${session.folio}`);
   };
 
+  const totalCartUnits = getTotalCartUnits(cartItems);
   const whatsappSupportUrl = buildWhatsAppSupportUrl(config.whatsappNumber);
 
   return (
@@ -379,13 +395,13 @@ export default function StorefrontApp() {
             <button
               type="button"
               onClick={() => setCartOpen(true)}
-              aria-label={`Abrir carrito (${cartItems.length} artículos)`}
+              aria-label={`Abrir carrito (${totalCartUnits} ${totalCartUnits === 1 ? 'unidad' : 'unidades'})`}
               className="min-h-[38px] px-3.5 py-2 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet active:scale-[0.98] transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4 shrink-0" />
               <span>Carrito</span>
               <span className="font-mono text-xs tabular-nums bg-white/15 px-1.5 py-0.5 rounded-[4px]">
-                {cartItems.length}
+                {totalCartUnits}
               </span>
             </button>
           </div>
@@ -440,7 +456,7 @@ export default function StorefrontApp() {
             config={config}
             aromas={aromas}
             bottles={bottles}
-            promoCodes={promoCodes}
+            cartItems={cartItems}
             appliedCoupon={appliedCoupon}
             onApplyCoupon={handleApplyCoupon}
             onRemoveCoupon={() => {
@@ -578,6 +594,10 @@ export default function StorefrontApp() {
         accessCode={customerAccessCode}
         onAccessCodeChange={setCustomerAccessCode}
         config={config}
+        aromas={aromas}
+        bottles={bottles}
+        bodyCare={bodyCare}
+        onReorderItems={handleReorderItems}
         onNotify={notify}
       />
 

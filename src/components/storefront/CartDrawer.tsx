@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronDown, ChevronUp, Minus, Plus, ShoppingBag, Tag, Trash2, X } from 'lucide-react';
-import { calculateCartTotals, formatMXN } from '../../lib/pricing';
+import { calculateCartTotals, formatMXN, getTotalCartUnits } from '../../lib/pricing';
 import type { CartItem, PromoCode, StoreConfig } from '../../types';
 import { SafeImage } from '../SafeImage';
 
@@ -10,7 +10,7 @@ interface CartDrawerProps {
   items: CartItem[];
   config: StoreConfig;
   appliedCoupon: PromoCode | null;
-  onApplyCoupon: (code: string) => { ok: boolean; message: string };
+  onApplyCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;
   onRemoveCoupon: () => void;
   onUpdateQuantity: (id: string, delta: number) => void;
   onRemoveItem: (id: string) => void;
@@ -34,22 +34,31 @@ export function CartDrawer({
   const [expandedPromoIds, setExpandedPromoIds] = useState<Record<string, boolean>>({});
   const [couponInput, setCouponInput] = useState('');
   const [couponError, setCouponError] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
 
   if (!open) return null;
 
   const totals = calculateCartTotals(items, appliedCoupon, config);
+  const totalUnits = getTotalCartUnits(items);
 
   const toggleExpand = (id: string) => {
     setExpandedPromoIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleCouponSubmit = () => {
-    const res = onApplyCoupon(couponInput);
-    if (res.ok) {
-      setCouponInput('');
-      setCouponError('');
-    } else {
-      setCouponError(res.message);
+  const handleCouponSubmit = async () => {
+    if (applyingCoupon) return;
+    setApplyingCoupon(true);
+    setCouponError('');
+    try {
+      const res = await onApplyCoupon(couponInput);
+      if (res.ok) {
+        setCouponInput('');
+        setCouponError('');
+      } else {
+        setCouponError(res.message);
+      }
+    } finally {
+      setApplyingCoupon(false);
     }
   };
 
@@ -70,7 +79,7 @@ export function CartDrawer({
           <div>
             <h2 className="text-lg font-semibold text-[#131316] tracking-[-0.015em]">Tu carrito</h2>
             <p className="text-xs text-[#5e5f6e]">
-              {items.length} {items.length === 1 ? 'artículo' : 'artículos'} seleccionados
+              {totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'} seleccionadas
             </p>
           </div>
           <button
@@ -119,9 +128,11 @@ export function CartDrawer({
                     <div className="min-w-0 flex-1">
                       {item.type === 'individual' && (
                         <>
-                          <div className="text-[11px] font-mono text-[#6c47ff] tracking-[0.06em]">
-                            {item.aromaCodigo} · {item.aromaBrand}
-                          </div>
+                          {item.aromaBrand && (
+                            <div className="text-[11px] font-medium text-[#6c47ff] truncate">
+                              {item.aromaBrand}
+                            </div>
+                          )}
                           <div className="text-sm font-semibold text-[#131316] leading-snug">
                             {item.aromaNombre}
                           </div>
@@ -161,7 +172,7 @@ export function CartDrawer({
                             {item.productName}
                           </div>
                           <div className="text-xs text-[#5e5f6e] mt-0.5">
-                            Aroma: [{item.aromaCodigo}] {item.aromaNombre} · ×{item.quantity}
+                            Aroma: {item.aromaNombre} · ×{item.quantity}
                           </div>
                         </>
                       )}
@@ -218,8 +229,7 @@ export function CartDrawer({
                           className="flex justify-between text-xs text-[#5e5f6e]"
                         >
                           <span className="truncate pr-2">
-                            <span className="font-mono font-medium text-[#6c47ff]">{a.codigo}</span>{' '}
-                            {a.nombre}
+                            <span className="font-medium text-[#131316]">{a.nombre}</span>
                             {a.withFeromonas ? ' (+Feromonas)' : ''}
                           </span>
                           <span className="font-mono font-medium text-[#131316] shrink-0">×{a.quantity}</span>
@@ -269,10 +279,11 @@ export function CartDrawer({
                   />
                   <button
                     type="button"
-                    onClick={handleCouponSubmit}
-                    className="min-h-[40px] px-3.5 py-2 bg-white border border-[#d9d9de] hover:border-[#9394a1] text-[#131316] text-xs font-medium rounded-[6px] shadow-clerk-outline transition-colors cursor-pointer whitespace-nowrap"
+                    disabled={applyingCoupon}
+                    onClick={() => void handleCouponSubmit()}
+                    className="min-h-[40px] px-3.5 py-2 bg-white border border-[#d9d9de] hover:border-[#9394a1] disabled:opacity-60 text-[#131316] text-xs font-medium rounded-[6px] shadow-clerk-outline transition-colors cursor-pointer whitespace-nowrap"
                   >
-                    Aplicar
+                    {applyingCoupon ? 'Validando...' : 'Aplicar'}
                   </button>
                 </div>
                 {couponError && (

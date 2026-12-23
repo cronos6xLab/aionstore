@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  RotateCcw,
   ShieldCheck,
   User,
   X,
@@ -19,6 +20,7 @@ import {
   calculateCartTotals,
   formatMXN,
   formatShippingAddressLine,
+  getTotalCartUnits,
   MEXICAN_STATES,
 } from '../../lib/pricing';
 import {
@@ -62,6 +64,45 @@ interface CheckoutModalProps {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const POSTAL_REGEX = /^[0-9]{5}$/;
+const SHIPPING_DRAFT_KEY = 'aion_shipping_draft_v1';
+
+interface ShippingDraft {
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string;
+  street: string;
+  exteriorNumber: string;
+  interiorNumber: string;
+  neighborhood: string;
+  postalCode: string;
+  city: string;
+  stateName: string;
+  references: string;
+}
+
+type FieldKey =
+  | 'customerName'
+  | 'customerEmail'
+  | 'customerPhone'
+  | 'street'
+  | 'exteriorNumber'
+  | 'neighborhood'
+  | 'postalCode'
+  | 'city'
+  | 'stateName'
+  | 'references'
+  | 'customCode';
+
+function loadShippingDraft(): Partial<ShippingDraft> {
+  try {
+    const raw = window.localStorage.getItem(SHIPPING_DRAFT_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Partial<ShippingDraft>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
 
 export function CheckoutModal({
   open,
@@ -75,23 +116,25 @@ export function CheckoutModal({
   onOpenPrivacy,
   onNotify,
 }: CheckoutModalProps) {
-  const [customerName, setCustomerName] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerPhone, setCustomerPhone] = useState('');
+  const initialDraft = loadShippingDraft();
+  const [customerName, setCustomerName] = useState(initialDraft.customerName || '');
+  const [customerEmail, setCustomerEmail] = useState(initialDraft.customerEmail || '');
+  const [customerPhone, setCustomerPhone] = useState(initialDraft.customerPhone || '');
 
-  const [street, setStreet] = useState('');
-  const [exteriorNumber, setExteriorNumber] = useState('');
-  const [interiorNumber, setInteriorNumber] = useState('');
-  const [neighborhood, setNeighborhood] = useState('');
-  const [postalCode, setPostalCode] = useState('');
-  const [city, setCity] = useState('');
-  const [stateName, setStateName] = useState('');
-  const [references, setReferences] = useState('');
+  const [street, setStreet] = useState(initialDraft.street || '');
+  const [exteriorNumber, setExteriorNumber] = useState(initialDraft.exteriorNumber || '');
+  const [interiorNumber, setInteriorNumber] = useState(initialDraft.interiorNumber || '');
+  const [neighborhood, setNeighborhood] = useState(initialDraft.neighborhood || '');
+  const [postalCode, setPostalCode] = useState(initialDraft.postalCode || '');
+  const [city, setCity] = useState(initialDraft.city || '');
+  const [stateName, setStateName] = useState(initialDraft.stateName || '');
+  const [references, setReferences] = useState(initialDraft.references || '');
   const [customerNotes, setCustomerNotes] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<FieldKey, string>>>({});
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [useCustomCode, setUseCustomCode] = useState(false);
   const [customCodeInput, setCustomCodeInput] = useState('');
@@ -105,28 +148,114 @@ export function CheckoutModal({
     customerAccessCode: string;
   } | null>(null);
 
+  useEffect(() => {
+    try {
+      const draft: ShippingDraft = {
+        customerName,
+        customerEmail,
+        customerPhone,
+        street,
+        exteriorNumber,
+        interiorNumber,
+        neighborhood,
+        postalCode,
+        city,
+        stateName,
+        references,
+      };
+      const hasAny = Object.values(draft).some((v) => v.trim().length > 0);
+      if (hasAny) {
+        window.localStorage.setItem(SHIPPING_DRAFT_KEY, JSON.stringify(draft));
+      } else {
+        window.localStorage.removeItem(SHIPPING_DRAFT_KEY);
+      }
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    customerName,
+    customerEmail,
+    customerPhone,
+    street,
+    exteriorNumber,
+    interiorNumber,
+    neighborhood,
+    postalCode,
+    city,
+    stateName,
+    references,
+  ]);
+
   if (!open) return null;
 
   const totals = calculateCartTotals(items, appliedCoupon, config);
+  const totalUnits = getTotalCartUnits(items);
   const supportUrl = buildWhatsAppSupportUrl(
     config.whatsappNumber,
     'mi pedido y datos de envío'
   );
+  const hasSavedDraftData = Boolean(
+    customerName ||
+      customerEmail ||
+      customerPhone ||
+      street ||
+      exteriorNumber ||
+      neighborhood ||
+      postalCode ||
+      city ||
+      stateName ||
+      references
+  );
 
-  const validateForm = (): { ok: true; customer: CustomerCheckoutInput } | { ok: false; message: string } => {
+  const clearFieldError = (key: FieldKey) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const handleClearDraft = () => {
+    setCustomerName('');
+    setCustomerEmail('');
+    setCustomerPhone('');
+    setStreet('');
+    setExteriorNumber('');
+    setInteriorNumber('');
+    setNeighborhood('');
+    setPostalCode('');
+    setCity('');
+    setStateName('');
+    setReferences('');
+    setCustomerNotes('');
+    setFieldErrors({});
+    setError('');
+    try {
+      window.localStorage.removeItem(SHIPPING_DRAFT_KEY);
+    } catch {
+      // Ignore
+    }
+    onNotify('Datos de envío limpiados');
+  };
+
+  const validateForm = ():
+    | { ok: true; customer: CustomerCheckoutInput }
+    | { ok: false; message: string; errors: Partial<Record<FieldKey, string>>; firstField: FieldKey } => {
+    const errors: Partial<Record<FieldKey, string>> = {};
     const cleanName = customerName.trim();
     const cleanEmail = customerEmail.trim().toLowerCase();
     const cleanPhone = customerPhone.trim();
     const phoneDigits = cleanPhone.replace(/[^0-9]/g, '');
 
     if (cleanName.length < 3 || !cleanName.includes(' ')) {
-      return { ok: false, message: 'Ingresa tu nombre y apellido completos para la guía de envío.' };
+      errors.customerName = 'Ingresa tu nombre y apellido completos para la guía de envío.';
     }
     if (!EMAIL_REGEX.test(cleanEmail)) {
-      return { ok: false, message: 'Ingresa un correo electrónico válido para tu comprobante de pago.' };
+      errors.customerEmail = 'Ingresa un correo electrónico válido para tu comprobante.';
     }
     if (phoneDigits.length < 10) {
-      return { ok: false, message: 'Ingresa un teléfono / WhatsApp válido de 10 dígitos.' };
+      errors.customerPhone = 'Ingresa un teléfono / WhatsApp de al menos 10 dígitos.';
     }
 
     const cleanPostal = postalCode.replace(/[^0-9]/g, '');
@@ -142,27 +271,46 @@ export function CheckoutModal({
     };
 
     if (shippingAddress.street.length < 2) {
-      return { ok: false, message: 'Ingresa el nombre de la calle.' };
+      errors.street = 'Ingresa el nombre de la calle.';
     }
     if (shippingAddress.exteriorNumber.length < 1) {
-      return { ok: false, message: 'Ingresa el número exterior (o escribe S/N).' };
+      errors.exteriorNumber = 'Ingresa el número exterior (o escribe S/N).';
     }
     if (shippingAddress.neighborhood.length < 2) {
-      return { ok: false, message: 'Ingresa la colonia o fraccionamiento.' };
+      errors.neighborhood = 'Ingresa la colonia o fraccionamiento.';
     }
     if (!POSTAL_REGEX.test(shippingAddress.postalCode)) {
-      return { ok: false, message: 'El código postal debe tener exactamente 5 dígitos.' };
+      errors.postalCode = 'El código postal debe tener exactamente 5 dígitos.';
     }
     if (shippingAddress.city.length < 2) {
-      return { ok: false, message: 'Ingresa la ciudad o municipio.' };
+      errors.city = 'Ingresa la ciudad o municipio.';
     }
     if (shippingAddress.state.length < 2) {
-      return { ok: false, message: 'Selecciona el estado de la República.' };
+      errors.stateName = 'Selecciona tu estado.';
     }
     if (shippingAddress.references.length < 3) {
+      errors.references = 'Agrega referencias de fachada o entre calles para la paquetería.';
+    }
+
+    const orderedKeys: FieldKey[] = [
+      'customerName',
+      'customerEmail',
+      'customerPhone',
+      'street',
+      'exteriorNumber',
+      'neighborhood',
+      'postalCode',
+      'city',
+      'stateName',
+      'references',
+    ];
+    const firstField = orderedKeys.find((k) => Boolean(errors[k]));
+    if (firstField) {
       return {
         ok: false,
-        message: 'Agrega referencias del domicilio (color de fachada, entre calles) para evitar errores de entrega.',
+        message: errors[firstField] || 'Revisa los campos marcados en rojo.',
+        errors,
+        firstField,
       };
     }
 
@@ -181,13 +329,26 @@ export function CheckoutModal({
     };
   };
 
+  const focusField = (field: FieldKey) => {
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`checkout-field-${field}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.focus();
+      }
+    });
+  };
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setFieldErrors({});
 
     const validation = validateForm();
     if (!validation.ok) {
+      setFieldErrors(validation.errors);
       setError(validation.message);
+      focusField(validation.firstField);
       return;
     }
 
@@ -195,9 +356,11 @@ export function CheckoutModal({
     if (useCustomCode && customCodeInput.trim()) {
       const normalized = normalizeCustomerAccessCode(customCodeInput);
       if (!isValidCustomerAccessCodeFormat(normalized)) {
-        setError(
-          'El código personal debe tener formato válido (ej. CLI-7K4M-9X2P) o deja el campo vacío para generar uno nuevo.'
-        );
+        const msg =
+          'El código personal debe tener formato válido (ej. CLI-7K4M-9X2P) o deja el campo vacío para generar uno nuevo.';
+        setFieldErrors({ customCode: msg });
+        setError(msg);
+        focusField('customCode');
         return;
       }
       effectiveCustomerCode = normalized;
@@ -219,6 +382,7 @@ export function CheckoutModal({
             customer: validation.customer,
             items,
             couponCode,
+            customerAccessCode: effectiveCustomerCode,
           }),
         });
       } catch {
@@ -253,6 +417,7 @@ export function CheckoutModal({
 
       try {
         await createCustomerOrder({
+          orderId: data.orderId,
           folio: data.folio,
           customer: data.customer || validation.customer,
           items: data.items || items,
@@ -265,6 +430,7 @@ export function CheckoutModal({
           paymentMethod: 'stripe',
           stripeSessionId: data.sessionId,
           customerAccessCode: effectiveCustomerCode,
+          collabChannelId: data.collabChannelId || '',
         });
       } catch (fsErr) {
         console.error('Order Firestore save warning:', fsErr);
@@ -355,6 +521,13 @@ export function CheckoutModal({
 
   const inputClass =
     'w-full min-h-[42px] px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-all';
+
+  const getFieldClass = (key: FieldKey, extra = '') =>
+    `${inputClass} ${
+      fieldErrors[key]
+        ? 'border-[#dc2626] bg-[#fef2f2]/40 focus:border-[#dc2626] focus:ring-[#dc2626]/20'
+        : ''
+    } ${extra}`;
 
   return (
     <div
@@ -468,7 +641,7 @@ export function CheckoutModal({
             </div>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="flex flex-col flex-1 overflow-hidden">
+          <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 overflow-hidden">
             <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
               {/* Collapsible Order Summary on Mobile, Always Open on Desktop */}
               <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] overflow-hidden text-xs">
@@ -479,7 +652,7 @@ export function CheckoutModal({
                 >
                   <span className="inline-flex items-center gap-1.5 text-[#5e5f6e]">
                     <span>
-                      {items.length} {items.length === 1 ? 'artículo' : 'artículos'} ·{' '}
+                      {totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'} ·{' '}
                       {totals.freeShipping
                         ? 'Envío gratis'
                         : `Envío ${formatMXN(totals.shippingCost)}`}
@@ -504,10 +677,10 @@ export function CheckoutModal({
                     <div key={item.id} className="flex justify-between gap-3">
                       <span className="text-[#131316] truncate">
                         {item.type === 'individual'
-                          ? `[${item.aromaCodigo}] ${item.aromaNombre} ×${item.quantity}`
+                          ? `${item.aromaNombre} ×${item.quantity}`
                           : item.type === 'promo'
                           ? `Paquete ${item.required}×${item.payFor} (${item.volume})`
-                          : `${item.productName} (${item.aromaCodigo}) ×${item.quantity}`}
+                          : `${item.productName} (${item.aromaNombre}) ×${item.quantity}`}
                       </span>
                       <span className="font-mono text-[#131316] font-medium tabular-nums shrink-0">
                         {formatMXN(item.total)}
@@ -537,34 +710,61 @@ export function CheckoutModal({
 
               {/* Section 1: Contact Details */}
               <div className="space-y-3">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#6c47ff]">
-                  <User className="w-3.5 h-3.5" />
-                  <span>1. Datos de contacto y notificaciones</span>
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#6c47ff]">
+                    <User className="w-3.5 h-3.5" />
+                    <span>1. Datos de contacto y notificaciones</span>
+                  </div>
+                  {hasSavedDraftData && (
+                    <button
+                      type="button"
+                      onClick={handleClearDraft}
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#747686] hover:text-[#131316] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>Limpiar datos guardados</span>
+                    </button>
+                  )}
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-customerName"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Nombre completo de quien recibe *
                     </label>
                     <input
+                      id="checkout-field-customerName"
                       type="text"
                       required
                       autoComplete="name"
                       enterKeyHint="next"
                       maxLength={120}
                       value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        clearFieldError('customerName');
+                      }}
                       placeholder="Nombre y apellidos (ej. Mariana López Hernández)"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.customerName)}
+                      className={getFieldClass('customerName')}
                     />
+                    {fieldErrors.customerName && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.customerName}</p>
+                    )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-customerEmail"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Correo electrónico *
                     </label>
                     <input
+                      id="checkout-field-customerEmail"
                       type="email"
                       inputMode="email"
                       required
@@ -572,20 +772,32 @@ export function CheckoutModal({
                       enterKeyHint="next"
                       maxLength={160}
                       value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerEmail(e.target.value);
+                        clearFieldError('customerEmail');
+                      }}
                       placeholder="correo@ejemplo.com"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.customerEmail)}
+                      className={getFieldClass('customerEmail')}
                     />
-                    <span className="text-[11px] text-[#747686] mt-1 block">
-                      Para tu recibo oficial de Stripe
-                    </span>
+                    {fieldErrors.customerEmail ? (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.customerEmail}</p>
+                    ) : (
+                      <span className="text-[11px] text-[#747686] mt-1 block">
+                        Para tu recibo oficial de Stripe
+                      </span>
+                    )}
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-customerPhone"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Teléfono / WhatsApp (10 dígitos) *
                     </label>
                     <input
+                      id="checkout-field-customerPhone"
                       type="tel"
                       inputMode="tel"
                       required
@@ -593,13 +805,21 @@ export function CheckoutModal({
                       enterKeyHint="next"
                       maxLength={30}
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerPhone(e.target.value);
+                        clearFieldError('customerPhone');
+                      }}
                       placeholder="Ej. 81 1234 5678"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.customerPhone)}
+                      className={getFieldClass('customerPhone')}
                     />
-                    <span className="text-[11px] text-[#747686] mt-1 block">
-                      Para paquetería y avisos por WhatsApp
-                    </span>
+                    {fieldErrors.customerPhone ? (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.customerPhone}</p>
+                    ) : (
+                      <span className="text-[11px] text-[#747686] mt-1 block">
+                        Para paquetería y avisos por WhatsApp
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -613,36 +833,58 @@ export function CheckoutModal({
 
                 <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-street"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Calle *
                     </label>
                     <input
+                      id="checkout-field-street"
                       type="text"
                       required
                       autoComplete="address-line1"
                       enterKeyHint="next"
                       maxLength={160}
                       value={street}
-                      onChange={(e) => setStreet(e.target.value)}
+                      onChange={(e) => {
+                        setStreet(e.target.value);
+                        clearFieldError('street');
+                      }}
                       placeholder="Ej. Av. Paseo de la Reforma"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.street)}
+                      className={getFieldClass('street')}
                     />
+                    {fieldErrors.street && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.street}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-exteriorNumber"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Núm. exterior *
                     </label>
                     <input
+                      id="checkout-field-exteriorNumber"
                       type="text"
                       required
                       enterKeyHint="next"
                       maxLength={30}
                       value={exteriorNumber}
-                      onChange={(e) => setExteriorNumber(e.target.value)}
+                      onChange={(e) => {
+                        setExteriorNumber(e.target.value);
+                        clearFieldError('exteriorNumber');
+                      }}
                       placeholder="Ej. 245 (o S/N)"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.exteriorNumber)}
+                      className={getFieldClass('exteriorNumber')}
                     />
+                    {fieldErrors.exteriorNumber && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.exteriorNumber}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-3">
@@ -662,26 +904,41 @@ export function CheckoutModal({
                   </div>
 
                   <div className="sm:col-span-4">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-neighborhood"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Colonia / Fraccionamiento *
                     </label>
                     <input
+                      id="checkout-field-neighborhood"
                       type="text"
                       required
                       enterKeyHint="next"
                       maxLength={120}
                       value={neighborhood}
-                      onChange={(e) => setNeighborhood(e.target.value)}
+                      onChange={(e) => {
+                        setNeighborhood(e.target.value);
+                        clearFieldError('neighborhood');
+                      }}
                       placeholder="Ej. Col. Juárez"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.neighborhood)}
+                      className={getFieldClass('neighborhood')}
                     />
+                    {fieldErrors.neighborhood && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.neighborhood}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-postalCode"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Código Postal *
                     </label>
                     <input
+                      id="checkout-field-postalCode"
                       type="text"
                       inputMode="numeric"
                       required
@@ -689,39 +946,65 @@ export function CheckoutModal({
                       enterKeyHint="next"
                       maxLength={5}
                       value={postalCode}
-                      onChange={(e) => setPostalCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+                      onChange={(e) => {
+                        setPostalCode(e.target.value.replace(/[^0-9]/g, '').slice(0, 5));
+                        clearFieldError('postalCode');
+                      }}
                       placeholder="5 dígitos"
-                      className={`${inputClass} font-mono tabular-nums`}
+                      aria-invalid={Boolean(fieldErrors.postalCode)}
+                      className={getFieldClass('postalCode', 'font-mono tabular-nums')}
                     />
+                    {fieldErrors.postalCode && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.postalCode}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-city"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Ciudad / Municipio *
                     </label>
                     <input
+                      id="checkout-field-city"
                       type="text"
                       required
                       autoComplete="address-level2"
                       enterKeyHint="next"
                       maxLength={100}
                       value={city}
-                      onChange={(e) => setCity(e.target.value)}
+                      onChange={(e) => {
+                        setCity(e.target.value);
+                        clearFieldError('city');
+                      }}
                       placeholder="Ej. Monterrey"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.city)}
+                      className={getFieldClass('city')}
                     />
+                    {fieldErrors.city && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.city}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-stateName"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Estado *
                     </label>
                     <select
+                      id="checkout-field-stateName"
                       required
                       autoComplete="address-level1"
                       value={stateName}
-                      onChange={(e) => setStateName(e.target.value)}
-                      className={inputClass}
+                      onChange={(e) => {
+                        setStateName(e.target.value);
+                        clearFieldError('stateName');
+                      }}
+                      aria-invalid={Boolean(fieldErrors.stateName)}
+                      className={getFieldClass('stateName')}
                     >
                       <option value="">Selecciona un estado...</option>
                       {MEXICAN_STATES.map((st) => (
@@ -730,22 +1013,36 @@ export function CheckoutModal({
                         </option>
                       ))}
                     </select>
+                    {fieldErrors.stateName && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.stateName}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label
+                      htmlFor="checkout-field-references"
+                      className="block text-xs font-medium text-[#131316] mb-1"
+                    >
                       Referencias del domicilio (entre calles, fachada, horario) *
                     </label>
                     <input
+                      id="checkout-field-references"
                       type="text"
                       required
                       enterKeyHint="next"
                       maxLength={300}
                       value={references}
-                      onChange={(e) => setReferences(e.target.value)}
+                      onChange={(e) => {
+                        setReferences(e.target.value);
+                        clearFieldError('references');
+                      }}
                       placeholder="Ej. Casa color crema, reja negra, entre calle Hidalgo y Allende"
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.references)}
+                      className={getFieldClass('references')}
                     />
+                    {fieldErrors.references && (
+                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.references}</p>
+                    )}
                   </div>
 
                   <div className="sm:col-span-6">
@@ -776,6 +1073,7 @@ export function CheckoutModal({
                     onClick={() => {
                       setUseCustomCode((prev) => !prev);
                       setError('');
+                      clearFieldError('customCode');
                     }}
                     className="text-xs font-medium text-[#6c47ff] hover:underline cursor-pointer"
                   >
@@ -790,16 +1088,27 @@ export function CheckoutModal({
                 {useCustomCode ? (
                   <div className="space-y-1.5">
                     <input
+                      id="checkout-field-customCode"
                       type="text"
                       value={customCodeInput}
-                      onChange={(e) => setCustomCodeInput(e.target.value.toUpperCase())}
+                      onChange={(e) => {
+                        setCustomCodeInput(e.target.value.toUpperCase());
+                        clearFieldError('customCode');
+                      }}
                       placeholder="Ej. CLI-7K4M-9X2P"
                       maxLength={24}
                       autoCapitalize="characters"
                       autoCorrect="off"
                       spellCheck={false}
-                      className={`${inputClass} font-mono uppercase tracking-[0.06em] bg-white`}
+                      aria-invalid={Boolean(fieldErrors.customCode)}
+                      className={getFieldClass(
+                        'customCode',
+                        'font-mono uppercase tracking-[0.06em] bg-white'
+                      )}
                     />
+                    {fieldErrors.customCode && (
+                      <p className="text-[11px] text-[#b91c1c]">{fieldErrors.customCode}</p>
+                    )}
                     <p className="text-[11px] text-[#5e5f6e] leading-relaxed">
                       Ingresa el código de otro dispositivo para guardar este pedido junto a tu historial anterior.
                     </p>

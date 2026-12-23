@@ -54,13 +54,26 @@ function markPaymentEventNotified(key: string): boolean {
   return true;
 }
 
+function deriveEnvelopeKey(rawSecret: string): Buffer {
+  return crypto
+    .createHash('sha256')
+    .update(`aion-telegram-envelope-v1:${rawSecret}`)
+    .digest();
+}
+
 function getEnvelopeSecretKey(): Buffer | null {
   const raw = (process.env.TELEGRAM_CONFIG_KEY || process.env.STRIPE_SECRET_KEY || '').trim();
   if (!raw) return null;
-  return crypto
-    .createHash('sha256')
-    .update(`aion-telegram-envelope-v1:${raw}`)
-    .digest();
+  return deriveEnvelopeKey(raw);
+}
+
+function getDecryptionCandidateKeys(): Buffer[] {
+  const keys: Buffer[] = [];
+  const dedicated = (process.env.TELEGRAM_CONFIG_KEY || '').trim();
+  const stripe = (process.env.STRIPE_SECRET_KEY || '').trim();
+  if (dedicated) keys.push(deriveEnvelopeKey(dedicated));
+  if (stripe && stripe !== dedicated) keys.push(deriveEnvelopeKey(stripe));
+  return keys;
 }
 
 function encryptCredentials(creds: DecryptedTelegramCredentials): {
@@ -90,28 +103,32 @@ function decryptCredentials(envelope: {
   tag: string;
   data: string;
 }): DecryptedTelegramCredentials | null {
-  const key = getEnvelopeSecretKey();
-  if (!key) return null;
-  try {
-    const iv = Buffer.from(envelope.iv, 'base64');
-    const tag = Buffer.from(envelope.tag, 'base64');
-    const data = Buffer.from(envelope.data, 'base64');
-    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
-    decipher.setAuthTag(tag);
-    const decrypted = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
-    const parsed = JSON.parse(decrypted) as Partial<DecryptedTelegramCredentials>;
-    if (
-      typeof parsed.botToken === 'string' &&
-      typeof parsed.chatId === 'string' &&
-      BOT_TOKEN_REGEX.test(parsed.botToken) &&
-      CHAT_ID_REGEX.test(parsed.chatId)
-    ) {
-      return { botToken: parsed.botToken, chatId: parsed.chatId };
+  const candidateKeys = getDecryptionCandidateKeys();
+  if (candidateKeys.length === 0) return null;
+
+  const iv = Buffer.from(envelope.iv, 'base64');
+  const tag = Buffer.from(envelope.tag, 'base64');
+  const data = Buffer.from(envelope.data, 'base64');
+
+  for (const key of candidateKeys) {
+    try {
+      const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+      decipher.setAuthTag(tag);
+      const decrypted = Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+      const parsed = JSON.parse(decrypted) as Partial<DecryptedTelegramCredentials>;
+      if (
+        typeof parsed.botToken === 'string' &&
+        typeof parsed.chatId === 'string' &&
+        BOT_TOKEN_REGEX.test(parsed.botToken) &&
+        CHAT_ID_REGEX.test(parsed.chatId)
+      ) {
+        return { botToken: parsed.botToken, chatId: parsed.chatId };
+      }
+    } catch {
+      // Try next candidate key
     }
-    return null;
-  } catch {
-    return null;
   }
+  return null;
 }
 
 function maskToken(token: string): string {
@@ -142,7 +159,7 @@ function getHeaderValue(
   return direct || '';
 }
 
-async function verifyFirebaseAdminToken(
+export async function verifyFirebaseAdminToken(
   headers: Record<string, string | string[] | undefined>
 ): Promise<{ ok: true; uid: string; email: string } | { ok: false; status: number; error: string }> {
   const authHeader = getHeaderValue(headers, 'authorization').trim();
@@ -260,7 +277,7 @@ async function fetchStoredTelegramEnvelope(): Promise<StoredTelegramEnvelope | n
   }
 }
 
-async function resolveActiveTelegramConfig(): Promise<ResolvedTelegramConfig> {
+export async function resolveActiveTelegramConfig(): Promise<ResolvedTelegramConfig> {
   const envelope = await fetchStoredTelegramEnvelope();
   if (envelope) {
     const decrypted = decryptCredentials({
@@ -403,6 +420,7 @@ export async function handleGetTelegramConfig(
   }
 
   const keyAvailable = Boolean(getEnvelopeSecretKey());
+  const usingDedicatedKey = Boolean((process.env.TELEGRAM_CONFIG_KEY || '').trim());
   const resolved = await resolveActiveTelegramConfig();
 
   return {
@@ -417,6 +435,7 @@ export async function handleGetTelegramConfig(
       tokenHint: resolved.tokenHint,
       chatIdHint: resolved.chatIdHint,
       keyAvailable,
+      usingDedicatedKey,
       decryptionFailed: Boolean(resolved.decryptionFailed),
     },
   };

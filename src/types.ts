@@ -184,6 +184,8 @@ export interface Order {
   paymentStatus?: PaymentStatus;
   stripeSessionId?: string;
   customerAccessCode?: string;
+  trackingCarrier?: string;
+  trackingNumber?: string;
   status: OrderStatus;
   adminNotes: string;
   createdAt?: { seconds: number; nanoseconds: number } | Date | null;
@@ -250,11 +252,28 @@ export interface CollaboratorSale {
   updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
 }
 
+export interface CustomerPortalReorderSpec {
+  type: 'individual' | 'promo' | 'bodycare';
+  size?: BottleSize;
+  volume?: BottleSize;
+  modelId?: string;
+  concentrationKey?: ConcentrationKey;
+  aromaNombre?: string;
+  withFeromonas?: boolean;
+  productId?: string;
+  promoAromas?: Array<{
+    nombre: string;
+    quantity: number;
+    withFeromonas: boolean;
+  }>;
+}
+
 export interface CustomerPortalOrderItem {
   label: string;
   detail: string;
   quantity: number;
   total: number;
+  reorderSpec?: CustomerPortalReorderSpec;
 }
 
 export interface CustomerPortalOrder {
@@ -272,8 +291,11 @@ export interface CustomerPortalOrder {
   total: number;
   paymentStatus: PaymentStatus;
   orderStatus: OrderStatus;
+  trackingCarrier?: string;
+  trackingNumber?: string;
   createdAt?: { seconds: number; nanoseconds: number } | Date | null;
   updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
 }
+
 
 

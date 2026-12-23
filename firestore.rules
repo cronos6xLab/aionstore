@@ -18,6 +18,10 @@ service cloud.firestore {
       return code is string && code.size() >= 10 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
     }
 
+    function isValidChannelId(channelId) {
+      return channelId is string && channelId.size() >= 24 && channelId.size() <= 64 && channelId.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -163,7 +167,8 @@ service cloud.firestore {
           'folio', 'customerName', 'customerEmail', 'customerPhone', 'customerAddress',
           'shippingAddress', 'customerNotes', 'items', 'subtotal', 'discount', 'couponCode',
           'shippingCost', 'freeShipping', 'total', 'paymentMethod', 'paymentStatus',
-          'stripeSessionId', 'customerAccessCode', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+          'stripeSessionId', 'customerAccessCode', 'trackingCarrier', 'trackingNumber',
+          'status', 'adminNotes', 'createdAt', 'updatedAt'
         ])
         && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
@@ -184,6 +189,8 @@ service cloud.firestore {
         && (!('paymentStatus' in data) || isValidPaymentStatus(data.paymentStatus))
         && (!('stripeSessionId' in data) || (data.stripeSessionId is string && data.stripeSessionId.size() <= 160))
         && (!('customerAccessCode' in data) || (data.customerAccessCode is string && data.customerAccessCode.size() <= 32 && data.customerAccessCode.matches('^[A-Z0-9_\\-]*$')))
+        && (!('trackingCarrier' in data) || (data.trackingCarrier is string && data.trackingCarrier.size() <= 60))
+        && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 80))
         && isValidOrderStatus(data.status)
         && data.adminNotes is string && data.adminNotes.size() <= 1000
         && data.updatedAt == request.time;
@@ -286,7 +293,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'folio', 'customerAccessCode', 'customerFirstName', 'destinationSummary',
           'itemsSummary', 'subtotal', 'discount', 'couponCode', 'shippingCost',
-          'freeShipping', 'total', 'paymentStatus', 'orderStatus', 'createdAt', 'updatedAt'
+          'freeShipping', 'total', 'paymentStatus', 'orderStatus',
+          'trackingCarrier', 'trackingNumber', 'createdAt', 'updatedAt'
         ])
         && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
         && data.customerAccessCode == accessCode
@@ -302,6 +310,8 @@ service cloud.firestore {
         && data.total is number && data.total >= 0 && data.total <= 500000
         && isValidPaymentStatus(data.paymentStatus)
         && isValidOrderStatus(data.orderStatus)
+        && (!('trackingCarrier' in data) || (data.trackingCarrier is string && data.trackingCarrier.size() <= 60))
+        && (!('trackingNumber' in data) || (data.trackingNumber is string && data.trackingNumber.size() <= 80))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -349,9 +359,10 @@ service cloud.firestore {
       allow delete: if isValidId(productId) && isAdmin();
     }
 
+    // Promo Codes: Exact-ID lookup only (no public list enumeration); Admin full CRUD
     match /promoCodes/{codeId} {
       allow get: if isValidId(codeId);
-      allow list: if true;
+      allow list: if isAdmin();
       allow create: if isValidId(codeId) && isValidPromoCode(incoming()) && isAdmin();
       allow update: if isValidId(codeId)
         && isValidPromoCode(incoming())
@@ -370,13 +381,17 @@ service cloud.firestore {
         && isValidOrderShape(incoming())
         && (incoming().status == 'pendiente' || incoming().status == 'nuevo')
         && (!('paymentStatus' in incoming()) || incoming().paymentStatus == 'pendiente_pago')
+        && (!('trackingCarrier' in incoming()) || incoming().trackingCarrier == '')
+        && (!('trackingNumber' in incoming()) || incoming().trackingNumber == '')
         && incoming().adminNotes == ''
         && incoming().createdAt == request.time;
       allow update: if isValidId(orderId)
         && isValidOrderShape(incoming())
         && incoming().createdAt == existing().createdAt
         && incoming().folio == existing().folio
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'adminNotes', 'updatedAt'])
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'paymentStatus', 'adminNotes', 'trackingCarrier', 'trackingNumber', 'updatedAt'
+        ])
         && isAdmin();
       allow delete: if isValidId(orderId) && isAdmin();
     }
@@ -421,21 +436,14 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // Collaborator Sales Projection (PII-Free Summary for /aioncolab)
+    // Legacy Collaborator Sales Collection (Admin-Only Read/Write)
     // -------------------------------------------------------------------------
     match /collaboratorSales/{saleId} {
       allow get: if isValidId(saleId) && isAdmin();
-      allow list: if isAdmin() || (resource.data.promoCode is string && resource.data.promoCode.size() >= 2 && resource.data.promoCode.size() <= 30);
+      allow list: if isAdmin();
       allow create: if isValidId(saleId)
         && isValidCollaboratorSale(incoming())
-        && (
-          isAdmin()
-          || (
-            incoming().orderStatus == 'pendiente'
-            && incoming().paymentStatus == 'pendiente_pago'
-            && incoming().createdAt == request.time
-          )
-        );
+        && isAdmin();
       allow update: if isValidId(saleId)
         && isValidCollaboratorSale(incoming())
         && incoming().folio == existing().folio
@@ -444,6 +452,38 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
         && isAdmin();
       allow delete: if isValidId(saleId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Scoped Collaborator Sales Channels (Server-Issued High-Entropy Channel ID)
+    // -------------------------------------------------------------------------
+    match /collaboratorChannels/{channelId} {
+      allow read, write: if false;
+
+      match /sales/{saleId} {
+        allow get: if isValidChannelId(channelId) && isValidId(saleId);
+        allow list: if isValidChannelId(channelId) || isAdmin();
+        allow create: if isValidChannelId(channelId)
+          && isValidId(saleId)
+          && isValidCollaboratorSale(incoming())
+          && (
+            isAdmin()
+            || (
+              incoming().orderStatus == 'pendiente'
+              && incoming().paymentStatus == 'pendiente_pago'
+              && incoming().createdAt == request.time
+            )
+          );
+        allow update: if isValidChannelId(channelId)
+          && isValidId(saleId)
+          && isValidCollaboratorSale(incoming())
+          && incoming().folio == existing().folio
+          && incoming().promoCode == existing().promoCode
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
+          && isAdmin();
+        allow delete: if isValidChannelId(channelId) && isValidId(saleId) && isAdmin();
+      }
     }
 
     // -------------------------------------------------------------------------
@@ -463,6 +503,8 @@ service cloud.firestore {
             || (
               incoming().orderStatus == 'pendiente'
               && incoming().paymentStatus == 'pendiente_pago'
+              && (!('trackingCarrier' in incoming()) || incoming().trackingCarrier == '')
+              && (!('trackingNumber' in incoming()) || incoming().trackingNumber == '')
               && incoming().createdAt == request.time
             )
           );
@@ -471,7 +513,9 @@ service cloud.firestore {
           && isValidCustomerPortalOrder(incoming(), accessCode)
           && incoming().folio == existing().folio
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'orderStatus', 'paymentStatus', 'trackingCarrier', 'trackingNumber', 'updatedAt'
+          ])
           && isAdmin();
         allow delete: if isValidCustomerAccessCode(accessCode) && isValidId(orderId) && isAdmin();
       }

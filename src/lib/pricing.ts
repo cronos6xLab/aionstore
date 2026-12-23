@@ -97,6 +97,47 @@ export function calculateDiscount(subtotal: number, coupon: PromoCode | null): n
   return Math.min(subtotal, coupon.discount);
 }
 
+export function getTotalCartUnits(items: CartItem[]): number {
+  return items.reduce((sum, item) => {
+    if (item.type === 'promo') {
+      return sum + Math.max(1, Math.round(item.required || 1));
+    }
+    return sum + Math.max(1, Math.round(item.quantity || 1));
+  }, 0);
+}
+
+export function getCarrierTrackingUrl(carrier: string, trackingNumber: string): string {
+  const num = trackingNumber.trim().replace(/\s+/g, '');
+  if (!num) return '';
+  const enc = encodeURIComponent(num);
+  const c = carrier.trim().toLowerCase();
+  if (c.includes('estafeta')) {
+    return `https://cs.estafeta.com/es/Tracking/searchByGet?wayBill=${enc}&wayBillType=0&isParcelCv=False`;
+  }
+  if (c.includes('dhl')) {
+    return `https://www.dhl.com/mx-es/home/rastreo.html?tracking-id=${enc}`;
+  }
+  if (c.includes('fedex')) {
+    return `https://www.fedex.com/fedextrack/?trknbr=${enc}`;
+  }
+  if (c.includes('redpack')) {
+    return `https://www.redpack.com.mx/es/rastreo/?guias=${enc}`;
+  }
+  if (c.includes('j&t') || c.includes('jt')) {
+    return `https://www.jtexpress.mx/trajectoryQuery?waybillNo=${enc}`;
+  }
+  if (c.includes('paquetexpress')) {
+    return `https://www.paquetexpress.com.mx/rastreo/${enc}`;
+  }
+  if (c.includes('correos') || c.includes('sepomex')) {
+    return `https://www.correosdemexico.gob.mx/SSLServicios/SeguimientoEnvio/Seguimiento.aspx`;
+  }
+  if (c.includes('ups')) {
+    return `https://www.ups.com/track?loc=es_MX&tracknum=${enc}`;
+  }
+  return `https://t.17track.net/es#nums=${enc}`;
+}
+
 export function calculateCartTotals(
   items: CartItem[],
   coupon: PromoCode | null,
@@ -264,8 +305,18 @@ export function buildCustomerFollowUpUrl(order: Order): string {
     if (order.customerAddress) {
       text += `\nDestino: ${order.customerAddress}`;
     }
-    if (order.adminNotes?.trim()) {
-      text += `\nInformación de seguimiento: ${order.adminNotes.trim()}`;
+    if (order.trackingCarrier?.trim()) {
+      text += `\nPaquetería: ${order.trackingCarrier.trim()}`;
+    }
+    if (order.trackingNumber?.trim()) {
+      text += `\nNúmero de guía: *${order.trackingNumber.trim()}*`;
+      const trackUrl = getCarrierTrackingUrl(
+        order.trackingCarrier || '',
+        order.trackingNumber
+      );
+      if (trackUrl) {
+        text += `\nRastreo: ${trackUrl}`;
+      }
     }
   } else if (order.status === 'entregado') {
     text += `✨ Tu pedido fue marcado como entregado. ¡Gracias por elegir Aion Perfumes! Si tienes cualquier duda, escríbenos por aquí.`;
@@ -287,7 +338,7 @@ export function exportOrdersToCsv(orders: Order[]): string {
     return str;
   };
   const header =
-    'folio,fecha,cliente,telefono,direccion,articulos,cupon,subtotal,descuento,envio,total,estado,notas_admin';
+    'folio,fecha,cliente,telefono,direccion,articulos,cupon,subtotal,descuento,envio,total,estado,paqueteria,guia_rastreo,notas_admin';
   const rows = orders.map((o) => {
     let dateStr = '';
     if (o.createdAt instanceof Date) {
@@ -319,6 +370,8 @@ export function exportOrdersToCsv(orders: Order[]): string {
       escape(o.shippingCost.toFixed(2)),
       escape(o.total.toFixed(2)),
       escape(o.status),
+      escape(o.trackingCarrier || ''),
+      escape(o.trackingNumber || ''),
       escape(o.adminNotes),
     ].join(',');
   });

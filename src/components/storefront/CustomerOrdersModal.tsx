@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  ExternalLink,
   Headphones,
   KeyRound,
   Loader2,
@@ -11,22 +12,41 @@ import {
   MapPin,
   Package,
   RefreshCw,
+  RotateCcw,
   ShoppingBag,
   Sparkles,
   Tag,
   Truck,
   X,
 } from 'lucide-react';
-import { buildWhatsAppSupportUrl, formatMXN } from '../../lib/pricing';
+import { CONCENTRATIONS } from '../../data/defaults';
+import {
+  buildWhatsAppSupportUrl,
+  calculatePackageTotal,
+  formatMXN,
+  getCarrierTrackingUrl,
+  getUnitBasePrice,
+} from '../../lib/pricing';
 import {
   clearCustomerAccessCodeFromDevice,
   generateCustomerAccessCode,
+  getVerifiedPaymentSessionsFromBrowser,
   isValidCustomerAccessCodeFormat,
   normalizeCustomerAccessCode,
   saveCustomerAccessCodeToDevice,
   subscribeCustomerPortalOrders,
 } from '../../lib/storeService';
-import type { CustomerPortalOrder, OrderStatus, PaymentStatus, StoreConfig } from '../../types';
+import type {
+  Aroma,
+  BodyCareProduct,
+  BottleModel,
+  CartItem,
+  CustomerPortalOrder,
+  OrderStatus,
+  PaymentStatus,
+  PromoAromaSelection,
+  StoreConfig,
+} from '../../types';
 
 interface CustomerOrdersModalProps {
   open: boolean;
@@ -34,6 +54,10 @@ interface CustomerOrdersModalProps {
   accessCode: string;
   onAccessCodeChange: (nextCode: string) => void;
   config: StoreConfig;
+  aromas: Aroma[];
+  bottles: BottleModel[];
+  bodyCare: BodyCareProduct[];
+  onReorderItems: (items: CartItem[]) => void;
   onNotify: (msg: string) => void;
 }
 
@@ -114,6 +138,10 @@ export function CustomerOrdersModal({
   accessCode,
   onAccessCodeChange,
   config,
+  aromas,
+  bottles,
+  bodyCare,
+  onReorderItems,
   onNotify,
 }: CustomerOrdersModalProps) {
   const [codeInput, setCodeInput] = useState('');
@@ -122,6 +150,7 @@ export function CustomerOrdersModal({
   const [orders, setOrders] = useState<CustomerPortalOrder[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [copiedTrackingId, setCopiedTrackingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || !accessCode) {
@@ -144,6 +173,8 @@ export function CustomerOrdersModal({
   }, [open, accessCode]);
 
   if (!open) return null;
+
+  const browserVerifiedSessions = getVerifiedPaymentSessionsFromBrowser();
 
   const handleSubmitCode = (e: FormEvent) => {
     e.preventDefault();
@@ -186,6 +217,213 @@ export function CustomerOrdersModal({
       window.setTimeout(() => setCopiedCode(false), 1800);
     } catch {
       onNotify('No se pudo copiar el código');
+    }
+  };
+
+  const handleCopyTracking = async (orderId: string, trackingNumber: string) => {
+    try {
+      await navigator.clipboard.writeText(trackingNumber);
+      setCopiedTrackingId(orderId);
+      onNotify(`Guía ${trackingNumber} copiada`);
+      window.setTimeout(() => setCopiedTrackingId(null), 1800);
+    } catch {
+      onNotify('No se pudo copiar la guía');
+    }
+  };
+
+  const findAvailableAromaByName = (rawName: string): Aroma | null => {
+    const clean = rawName
+      .replace(/^\[[^\]]+\]\s*/, '')
+      .trim()
+      .toLowerCase();
+    if (!clean) return null;
+    return (
+      aromas.find((a) => a.available && a.nombre.trim().toLowerCase() === clean) ||
+      aromas.find((a) => a.available && a.nombre.trim().toLowerCase().includes(clean)) ||
+      null
+    );
+  };
+
+  const handleReorderOrder = (order: CustomerPortalOrder) => {
+    const rebuilt: CartItem[] = [];
+    let skippedCount = 0;
+
+    for (const item of order.itemsSummary || []) {
+      const spec = item.reorderSpec;
+
+      if (spec?.type === 'individual' && spec.size && spec.concentrationKey && spec.aromaNombre) {
+        const aroma = findAvailableAromaByName(spec.aromaNombre);
+        if (!aroma) {
+          skippedCount += 1;
+          continue;
+        }
+        const bottle =
+          bottles.find((b) => b.active && b.id === spec.modelId && b.size === spec.size) ||
+          bottles.find((b) => b.active && b.size === spec.size);
+        if (!bottle) {
+          skippedCount += 1;
+          continue;
+        }
+        const concMeta =
+          CONCENTRATIONS.find((c) => c.key === spec.concentrationKey) || CONCENTRATIONS[0];
+        const baseUnit = getUnitBasePrice(config, spec.size, concMeta.key, bottle);
+        const withFeromonas = Boolean(spec.withFeromonas);
+        const unitPrice = Number(
+          (withFeromonas ? baseUnit * (1 + config.feromonasRate) : baseUnit).toFixed(2)
+        );
+        const qty = Math.max(1, Math.min(20, Math.round(item.quantity || 1)));
+        rebuilt.push({
+          id: `ind_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          type: 'individual',
+          size: spec.size,
+          modelId: bottle.id,
+          modelName: bottle.name,
+          modelImage: bottle.image,
+          concentrationKey: concMeta.key,
+          concentrationLabel: concMeta.label,
+          aromaCodigo: aroma.codigo,
+          aromaNombre: aroma.nombre,
+          aromaBrand: aroma.brand,
+          withFeromonas,
+          quantity: qty,
+          unitPrice,
+          total: Number((unitPrice * qty).toFixed(2)),
+        });
+      } else if (
+        spec?.type === 'promo' &&
+        spec.volume &&
+        spec.concentrationKey &&
+        Array.isArray(spec.promoAromas)
+      ) {
+        const pkgRule = config.packages[spec.volume];
+        const bottle =
+          bottles.find((b) => b.active && b.id === spec.modelId && b.size === spec.volume) ||
+          bottles.find((b) => b.active && b.size === spec.volume);
+        if (!pkgRule?.active || !bottle) {
+          skippedCount += 1;
+          continue;
+        }
+        const selections: PromoAromaSelection[] = [];
+        let missingAroma = false;
+        for (const pa of spec.promoAromas) {
+          const aroma = findAvailableAromaByName(pa.nombre);
+          if (!aroma) {
+            missingAroma = true;
+            break;
+          }
+          selections.push({
+            codigo: aroma.codigo,
+            nombre: aroma.nombre,
+            brand: aroma.brand,
+            quantity: Math.max(1, Math.round(pa.quantity || 1)),
+            withFeromonas: Boolean(pa.withFeromonas),
+          });
+        }
+        const totalUnits = selections.reduce((s, a) => s + a.quantity, 0);
+        if (missingAroma || totalUnits !== pkgRule.required) {
+          skippedCount += 1;
+          continue;
+        }
+        const concMeta =
+          CONCENTRATIONS.find((c) => c.key === spec.concentrationKey) || CONCENTRATIONS[0];
+        const basePrice = getUnitBasePrice(config, spec.volume, concMeta.key, bottle);
+        const total = Number(
+          calculatePackageTotal(basePrice, pkgRule.payFor, config.feromonasRate, selections).toFixed(
+            2
+          )
+        );
+        rebuilt.push({
+          id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+          type: 'promo',
+          volume: spec.volume,
+          modelId: bottle.id,
+          modelName: bottle.name,
+          modelImage: bottle.image,
+          concentrationKey: concMeta.key,
+          concentrationLabel: concMeta.label,
+          required: pkgRule.required,
+          payFor: pkgRule.payFor,
+          basePrice,
+          aromas: selections,
+          total,
+        });
+      } else if (spec?.type === 'bodycare' && spec.productId && spec.aromaNombre) {
+        const product = bodyCare.find((p) => p.active && p.id === spec.productId);
+        const aroma = findAvailableAromaByName(spec.aromaNombre);
+        if (!product || !aroma) {
+          skippedCount += 1;
+          continue;
+        }
+        const qty = Math.max(1, Math.min(20, Math.round(item.quantity || 1)));
+        const unitPrice = Number(product.price.toFixed(2));
+        rebuilt.push({
+          id: `bc_${product.id}_${aroma.codigo}_${Date.now()}`,
+          type: 'bodycare',
+          productId: product.id,
+          productName: product.name,
+          productImage: product.image,
+          aromaCodigo: aroma.codigo,
+          aromaNombre: aroma.nombre,
+          quantity: qty,
+          unitPrice,
+          total: Number((unitPrice * qty).toFixed(2)),
+        });
+      } else {
+        // Legacy fallback for orders placed before reorderSpec existed (best-effort individual match)
+        const aroma = findAvailableAromaByName(item.label);
+        const is100 = item.detail.includes('100ml');
+        const fallbackSize = is100 ? '100ml' : '30ml';
+        const bottle = bottles.find((b) => b.active && b.size === fallbackSize);
+        if (aroma && bottle) {
+          const concMeta =
+            CONCENTRATIONS.find((c) =>
+              item.detail.toLowerCase().includes(c.label.toLowerCase())
+            ) || CONCENTRATIONS[0];
+          const withFeromonas = item.detail.toLowerCase().includes('feromonas');
+          const baseUnit = getUnitBasePrice(config, fallbackSize, concMeta.key, bottle);
+          const unitPrice = Number(
+            (withFeromonas ? baseUnit * (1 + config.feromonasRate) : baseUnit).toFixed(2)
+          );
+          const qty = Math.max(1, Math.min(20, Math.round(item.quantity || 1)));
+          rebuilt.push({
+            id: `ind_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+            type: 'individual',
+            size: fallbackSize,
+            modelId: bottle.id,
+            modelName: bottle.name,
+            modelImage: bottle.image,
+            concentrationKey: concMeta.key,
+            concentrationLabel: concMeta.label,
+            aromaCodigo: aroma.codigo,
+            aromaNombre: aroma.nombre,
+            aromaBrand: aroma.brand,
+            withFeromonas,
+            quantity: qty,
+            unitPrice,
+            total: Number((unitPrice * qty).toFixed(2)),
+          });
+        } else {
+          skippedCount += 1;
+        }
+      }
+    }
+
+    if (rebuilt.length === 0) {
+      onNotify('Los artículos de este pedido ya no están disponibles. Configura uno nuevo.');
+      return;
+    }
+
+    onReorderItems(rebuilt);
+    if (skippedCount > 0) {
+      onNotify(
+        `Se añadieron ${rebuilt.length} al carrito (${skippedCount} ya no disponible)`
+      );
+    } else {
+      onNotify(
+        rebuilt.length === 1
+          ? 'Pedido añadido al carrito'
+          : `${rebuilt.length} artículos añadidos al carrito`
+      );
     }
   };
 
@@ -407,13 +645,27 @@ export function CustomerOrdersModal({
                 ) : (
                   <div className="space-y-4">
                     {orders.map((order) => {
-                      const stepIdx = getProgressStepIndex(order.orderStatus);
-                      const isCancelled = order.orderStatus === 'cancelado';
-                      const paymentBadge = getPaymentBadge(order.paymentStatus);
+                      const cachedSession = browserVerifiedSessions[order.folio.toUpperCase()];
+                      const effectivePaymentStatus: PaymentStatus =
+                        order.paymentStatus === 'pendiente_pago' && cachedSession?.paymentStatus
+                          ? cachedSession.paymentStatus
+                          : order.paymentStatus;
+                      const effectiveOrderStatus: OrderStatus =
+                        order.orderStatus === 'pendiente' && effectivePaymentStatus === 'pagado'
+                          ? 'confirmado'
+                          : order.orderStatus;
+                      const stepIdx = getProgressStepIndex(effectiveOrderStatus);
+                      const isCancelled = effectiveOrderStatus === 'cancelado';
+                      const paymentBadge = getPaymentBadge(effectivePaymentStatus);
                       const supportUrl = buildWhatsAppSupportUrl(
                         config.whatsappNumber,
                         `mi pedido ${order.folio} (código ${accessCode})`
                       );
+                      const trackingNum = (order.trackingNumber || '').trim();
+                      const trackingCarrier = (order.trackingCarrier || '').trim();
+                      const trackingUrl = trackingNum
+                        ? getCarrierTrackingUrl(trackingCarrier, trackingNum)
+                        : '';
 
                       return (
                         <div
@@ -485,6 +737,46 @@ export function CustomerOrdersModal({
                             </div>
                           )}
 
+                          {/* Dedicated Carrier Tracking Card */}
+                          {trackingNum && (
+                            <div className="bg-[#f5f3ff] border border-[#ddd6fe] rounded-[10px] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                              <div className="min-w-0">
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6c47ff] uppercase tracking-[0.04em]">
+                                  <Truck className="w-3.5 h-3.5 shrink-0" />
+                                  <span>{trackingCarrier || 'Guía de envío'}</span>
+                                </div>
+                                <div className="font-mono text-sm font-bold text-[#131316] break-all mt-0.5">
+                                  {trackingNum}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2 shrink-0">
+                                <button
+                                  type="button"
+                                  onClick={() => handleCopyTracking(order.id, trackingNum)}
+                                  className="min-h-[34px] px-2.5 py-1.5 bg-white border border-[#d9d9de] hover:border-[#6c47ff] text-[#131316] text-xs font-medium rounded-[6px] inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  {copiedTrackingId === order.id ? (
+                                    <Check className="w-3.5 h-3.5 text-[#15803d]" />
+                                  ) : (
+                                    <Copy className="w-3.5 h-3.5" />
+                                  )}
+                                  <span>{copiedTrackingId === order.id ? 'Copiada' : 'Copiar'}</span>
+                                </button>
+                                {trackingUrl && trackingUrl.startsWith('https://') && (
+                                  <a
+                                    href={trackingUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="min-h-[34px] px-3 py-1.5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-xs font-medium rounded-[6px] inline-flex items-center gap-1"
+                                  >
+                                    <span>Rastrear</span>
+                                    <ExternalLink className="w-3.5 h-3.5" />
+                                  </a>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
                           {/* Items Ordered */}
                           <div className="space-y-2">
                             {order.itemsSummary.map((item, idx) => (
@@ -495,11 +787,11 @@ export function CustomerOrdersModal({
                                 <div className="min-w-0">
                                   <div className="font-semibold text-[#131316]">
                                     {item.quantity > 1 ? `${item.quantity}× ` : ''}
-                                    {item.label}
+                                    {item.label.replace(/^\[[^\]]+\]\s*/, '')}
                                   </div>
                                   {item.detail && (
                                     <div className="text-[#5e5f6e] mt-0.5 leading-snug">
-                                      {item.detail}
+                                      {item.detail.replace(/\[[^\]]+\]\s*/g, '')}
                                     </div>
                                   )}
                                 </div>
@@ -511,7 +803,7 @@ export function CustomerOrdersModal({
                           </div>
 
                           {/* Destination & Totals Footer */}
-                          <div className="pt-2.5 border-t border-[#eeeef0] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                          <div className="pt-2.5 border-t border-[#eeeef0] flex flex-col gap-2.5 text-xs">
                             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#5e5f6e]">
                               {order.destinationSummary && (
                                 <span className="inline-flex items-center gap-1">
@@ -537,15 +829,26 @@ export function CustomerOrdersModal({
                               </span>
                             </div>
 
-                            <a
-                              href={supportUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1.5 text-[#6c47ff] hover:underline font-medium shrink-0"
-                            >
-                              <Headphones className="w-3.5 h-3.5" />
-                              <span>Soporte WhatsApp</span>
-                            </a>
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => handleReorderOrder(order)}
+                                className="min-h-[34px] px-3 py-1.5 bg-[#131316] hover:bg-[#212126] text-white text-xs font-medium rounded-[6px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 text-[#5de3ff]" />
+                                <span>Volver a pedir</span>
+                              </button>
+
+                              <a
+                                href={supportUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1.5 text-[#6c47ff] hover:underline font-medium shrink-0"
+                              >
+                                <Headphones className="w-3.5 h-3.5" />
+                                <span>Soporte WhatsApp</span>
+                              </a>
+                            </div>
                           </div>
                         </div>
                       );

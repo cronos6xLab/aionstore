@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Copy,
   CreditCard,
@@ -8,11 +8,24 @@ import {
   RefreshCw,
   Search,
   Trash2,
+  Truck,
   X,
 } from 'lucide-react';
+import { auth } from '../../lib/firebase';
 import { buildCustomerFollowUpUrl, formatMXN } from '../../lib/pricing';
 import { deleteOrder, updateOrderStatusAndNotes } from '../../lib/storeService';
 import type { Order, OrderStatus, PaymentStatus } from '../../types';
+
+const CARRIER_PRESETS = [
+  'Estafeta',
+  'DHL',
+  'FedEx',
+  'Redpack',
+  'J&T Express',
+  'Paquetexpress',
+  'UPS',
+  'Correos de México',
+];
 
 interface OrdersModuleProps {
   orders: Order[];
@@ -63,16 +76,67 @@ function getStatusMeta(status: OrderStatus) {
   return STATUS_OPTIONS.find((s) => s.value === status) || STATUS_OPTIONS[0];
 }
 
+function getOrderTimestampMs(createdAt: Order['createdAt']): number {
+  if (!createdAt) return 0;
+  if (createdAt instanceof Date) return createdAt.getTime();
+  if (typeof createdAt === 'object' && 'seconds' in createdAt) {
+    return createdAt.seconds * 1000;
+  }
+  return 0;
+}
+
 export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | OrderStatus>('all');
   const [search, setSearch] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
   const [editStatus, setEditStatus] = useState<OrderStatus>('pendiente');
   const [editPaymentStatus, setEditPaymentStatus] = useState<PaymentStatus>('pendiente_pago');
+  const [editTrackingCarrier, setEditTrackingCarrier] = useState('');
+  const [editTrackingNumber, setEditTrackingNumber] = useState('');
   const [editNotes, setEditNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [syncingStripe, setSyncingStripe] = useState(false);
+  const [batchSyncingStripe, setBatchSyncingStripe] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+
+  const channelCacheRef = useRef<Record<string, string>>({});
+  const autoStripeSyncedRef = useRef(false);
+
+  const resolveCollabChannelId = async (promoCode?: string): Promise<string | undefined> => {
+    const clean = (promoCode || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
+    if (clean.length < 2) return undefined;
+    if (channelCacheRef.current[clean]) {
+      return channelCacheRef.current[clean];
+    }
+    try {
+      const user = auth.currentUser;
+      if (!user) return undefined;
+      const idToken = await user.getIdToken();
+      const resp = await fetch('/api/collaborator/channels', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ promoCodes: [clean] }),
+      });
+      if (!resp.ok) return undefined;
+      const data = (await resp.json().catch(() => null)) as {
+        channels?: Record<string, string>;
+      } | null;
+      const ch = data?.channels?.[clean];
+      if (ch) {
+        channelCacheRef.current[clean] = ch;
+        return ch;
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+    return undefined;
+  };
 
   const metrics = useMemo(() => {
     const activeOrders = orders.filter((o) => o.status !== 'cancelado');
@@ -103,10 +167,104 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
     });
   }, [orders, statusFilter, search]);
 
+  const pendingStripeOrders = useMemo(() => {
+    return orders.filter(
+      (o) =>
+        Boolean(o.stripeSessionId) &&
+        o.status !== 'cancelado' &&
+        (o.paymentStatus === 'pendiente_pago' || o.paymentStatus === 'oxxo_pendiente')
+    );
+  }, [orders]);
+
+  const syncPendingStripeOrders = async (silent: boolean) => {
+    const now = Date.now();
+    const maxAgeMs = 72 * 60 * 60 * 1000;
+    const candidates = (
+      silent
+        ? pendingStripeOrders.filter((o) => {
+            const ts = getOrderTimestampMs(o.createdAt);
+            return ts === 0 || now - ts <= maxAgeMs;
+          })
+        : pendingStripeOrders
+    ).slice(0, silent ? 10 : 25);
+
+    if (candidates.length === 0) {
+      if (!silent) {
+        onNotify('No hay pedidos pendientes de pago en Stripe por verificar');
+      }
+      return;
+    }
+
+    if (!silent) setBatchSyncingStripe(true);
+    let updatedCount = 0;
+    let paidCount = 0;
+
+    try {
+      for (const order of candidates) {
+        if (!order.stripeSessionId) continue;
+        try {
+          const resp = await fetch(
+            `/api/stripe/verify-session?session_id=${encodeURIComponent(order.stripeSessionId)}`
+          );
+          if (!resp.ok) continue;
+          const data = (await resp.json().catch(() => null)) as {
+            paymentStatus?: PaymentStatus;
+          } | null;
+          const verifiedPayment = data?.paymentStatus;
+          if (!verifiedPayment || verifiedPayment === order.paymentStatus) continue;
+
+          const nextStatus: OrderStatus =
+            verifiedPayment === 'pagado' &&
+            (order.status === 'pendiente' || order.status === 'nuevo')
+              ? 'confirmado'
+              : order.status;
+
+          const collabChannelId = await resolveCollabChannelId(order.couponCode);
+          await updateOrderStatusAndNotes(
+            order.id,
+            nextStatus,
+            order.adminNotes || '',
+            verifiedPayment,
+            {
+              trackingCarrier: order.trackingCarrier || '',
+              trackingNumber: order.trackingNumber || '',
+              collabChannelId,
+            }
+          );
+          updatedCount += 1;
+          if (verifiedPayment === 'pagado') paidCount += 1;
+        } catch {
+          // Continue verifying remaining sessions
+        }
+      }
+
+      if (updatedCount > 0) {
+        onNotify(
+          paidCount > 0
+            ? `Stripe sincronizado: ${paidCount} pago(s) confirmado(s)`
+            : `Stripe sincronizado: ${updatedCount} pedido(s) actualizado(s)`
+        );
+      } else if (!silent) {
+        onNotify(`Verificados ${candidates.length} pedido(s) en Stripe: sin cambios recientes`);
+      }
+    } finally {
+      if (!silent) setBatchSyncingStripe(false);
+    }
+  };
+
+  // Silent one-time auto-sync of recent pending Stripe orders when admin opens Orders
+  useEffect(() => {
+    if (loading || autoStripeSyncedRef.current || pendingStripeOrders.length === 0) return;
+    autoStripeSyncedRef.current = true;
+    void syncPendingStripeOrders(true);
+  }, [loading, pendingStripeOrders.length]);
+
   const openDetail = (order: Order) => {
     setSelectedOrder(order);
     setEditStatus(order.status);
     setEditPaymentStatus(order.paymentStatus || 'pendiente_pago');
+    setEditTrackingCarrier(order.trackingCarrier || '');
+    setEditTrackingNumber(order.trackingNumber || '');
     setEditNotes(order.adminNotes || '');
     setConfirmDelete(false);
   };
@@ -115,14 +273,24 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
     if (!selectedOrder) return;
     setSaving(true);
     try {
-      const nextPayment = selectedOrder.paymentStatus || selectedOrder.stripeSessionId
-        ? editPaymentStatus
-        : undefined;
-      await updateOrderStatusAndNotes(selectedOrder.id, editStatus, editNotes, nextPayment);
+      const nextPayment =
+        selectedOrder.paymentStatus || selectedOrder.stripeSessionId
+          ? editPaymentStatus
+          : undefined;
+      const collabChannelId = await resolveCollabChannelId(selectedOrder.couponCode);
+      const cleanCarrier = editTrackingCarrier.trim();
+      const cleanNumber = editTrackingNumber.trim();
+      await updateOrderStatusAndNotes(selectedOrder.id, editStatus, editNotes, nextPayment, {
+        trackingCarrier: cleanCarrier,
+        trackingNumber: cleanNumber,
+        collabChannelId,
+      });
       setSelectedOrder({
         ...selectedOrder,
         status: editStatus,
         paymentStatus: nextPayment ?? selectedOrder.paymentStatus,
+        trackingCarrier: cleanCarrier,
+        trackingNumber: cleanNumber,
         adminNotes: editNotes,
       });
       onNotify(`Pedido ${selectedOrder.folio} actualizado`);
@@ -153,13 +321,28 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
           ? 'confirmado'
           : editStatus;
 
-      await updateOrderStatusAndNotes(selectedOrder.id, nextStatus, editNotes, verifiedPayment);
+      const collabChannelId = await resolveCollabChannelId(selectedOrder.couponCode);
+      const cleanCarrier = editTrackingCarrier.trim();
+      const cleanNumber = editTrackingNumber.trim();
+      await updateOrderStatusAndNotes(
+        selectedOrder.id,
+        nextStatus,
+        editNotes,
+        verifiedPayment,
+        {
+          trackingCarrier: cleanCarrier,
+          trackingNumber: cleanNumber,
+          collabChannelId,
+        }
+      );
       setEditPaymentStatus(verifiedPayment);
       setEditStatus(nextStatus);
       setSelectedOrder({
         ...selectedOrder,
         status: nextStatus,
         paymentStatus: verifiedPayment,
+        trackingCarrier: cleanCarrier,
+        trackingNumber: cleanNumber,
         adminNotes: editNotes,
       });
       onNotify(`Stripe verificado: ${PAYMENT_STATUS_META[verifiedPayment].label}`);
@@ -191,7 +374,8 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
     if (!selectedOrder) return;
     setSaving(true);
     try {
-      await deleteOrder(selectedOrder.id);
+      const collabChannelId = await resolveCollabChannelId(selectedOrder.couponCode);
+      await deleteOrder(selectedOrder.id, collabChannelId);
       onNotify(`Pedido ${selectedOrder.folio} eliminado`);
       setSelectedOrder(null);
     } catch (err) {
@@ -272,15 +456,36 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
             })}
           </div>
 
-          <div className="relative w-full lg:w-72">
-            <Search className="w-4 h-4 text-[#747686] absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar folio, cliente o teléfono..."
-              className="w-full pl-9 pr-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-xs text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
-            />
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full lg:w-auto">
+            <button
+              type="button"
+              disabled={batchSyncingStripe || pendingStripeOrders.length === 0}
+              onClick={() => void syncPendingStripeOrders(false)}
+              className="px-3 py-2 bg-white border border-[#d9d9de] hover:bg-[#f7f7f8] text-[#131316] text-xs font-medium rounded-[6px] shadow-clerk-outline inline-flex items-center justify-center gap-1.5 whitespace-nowrap cursor-pointer disabled:opacity-50 transition-colors"
+              title="Consultar en Stripe el estado real de pagos pendientes"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 text-[#6c47ff] ${batchSyncingStripe ? 'animate-spin' : ''}`}
+              />
+              <span>
+                {batchSyncingStripe
+                  ? 'Sincronizando...'
+                  : `Sincronizar Stripe${
+                      pendingStripeOrders.length > 0 ? ` (${pendingStripeOrders.length})` : ''
+                    }`}
+              </span>
+            </button>
+
+            <div className="relative w-full lg:w-64">
+              <Search className="w-4 h-4 text-[#747686] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Buscar folio, cliente o teléfono..."
+                className="w-full pl-9 pr-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-xs text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
+              />
+            </div>
           </div>
         </div>
 
@@ -659,8 +864,8 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                 </div>
               </div>
 
-              {/* Admin Status & Internal Notes */}
-              <div className="space-y-3 pt-2 border-t border-[#eeeef0]">
+              {/* Admin Status, Tracking & Private Notes */}
+              <div className="space-y-4 pt-2 border-t border-[#eeeef0]">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-[#131316] mb-1.5">
@@ -669,7 +874,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                     <select
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value as OrderStatus)}
-                      className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
+                      className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
                     >
                       {STATUS_OPTIONS.map((opt) => (
                         <option key={opt.value} value={opt.value}>
@@ -687,7 +892,7 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                       <select
                         value={editPaymentStatus}
                         onChange={(e) => setEditPaymentStatus(e.target.value as PaymentStatus)}
-                        className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
+                        className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
                       >
                         {(Object.keys(PAYMENT_STATUS_META) as PaymentStatus[]).map((ps) => (
                           <option key={ps} value={ps}>
@@ -699,17 +904,62 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                   )}
                 </div>
 
+                {/* Dedicated Customer-Visible Shipping Tracking */}
+                <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-3.5 space-y-3">
+                  <div className="flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-[0.06em] text-[#5e5f6e] font-medium">
+                    <Truck className="w-3.5 h-3.5 text-[#6c47ff]" />
+                    <span>Envío y número de guía (visible para el cliente)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-medium text-[#131316] mb-1">
+                        Paquetería
+                      </label>
+                      <input
+                        type="text"
+                        list="aion-carrier-presets"
+                        maxLength={60}
+                        value={editTrackingCarrier}
+                        onChange={(e) => setEditTrackingCarrier(e.target.value)}
+                        placeholder="Ej. Estafeta, DHL, FedEx"
+                        className="w-full px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20"
+                      />
+                      <datalist id="aion-carrier-presets">
+                        {CARRIER_PRESETS.map((c) => (
+                          <option key={c} value={c} />
+                        ))}
+                      </datalist>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-medium text-[#131316] mb-1">
+                        Número de guía
+                      </label>
+                      <input
+                        type="text"
+                        maxLength={80}
+                        value={editTrackingNumber}
+                        onChange={(e) => setEditTrackingNumber(e.target.value)}
+                        placeholder="Ej. 12345678901234"
+                        className="w-full px-3 py-2 bg-white border border-[#d9d9de] rounded-[6px] font-mono text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20"
+                      />
+                    </div>
+                  </div>
+                  <p className="text-[11px] text-[#747686]">
+                    Al guardar, esta guía se sincroniza al portal "Mis pedidos" del cliente y se incluye automáticamente en el mensaje de WhatsApp.
+                  </p>
+                </div>
+
                 <div>
                   <label className="block text-xs font-medium text-[#131316] mb-1.5">
-                    Notas internas / Número de guía (se incluye al notificar envío)
+                    Notas internas (privado — solo visible para el administrador)
                   </label>
                   <textarea
                     rows={3}
                     maxLength={1000}
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
-                    placeholder="Ej. Guía Estafeta #1234567890, comentarios internos..."
-                    className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white resize-none"
+                    placeholder="Comentarios internos de preparación, incidencias o recordatorios..."
+                    className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white resize-none"
                   />
                 </div>
               </div>
@@ -729,6 +979,8 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                   href={buildCustomerFollowUpUrl({
                     ...selectedOrder,
                     status: editStatus,
+                    trackingCarrier: editTrackingCarrier.trim(),
+                    trackingNumber: editTrackingNumber.trim(),
                     adminNotes: editNotes,
                   })}
                   target="_blank"

@@ -197,6 +197,40 @@ export function subscribePromoCodes(
   );
 }
 
+/**
+ * Exact-ID single-document lookup for storefront coupon validation.
+ * Avoids listing the promoCodes collection (locked to Admin only).
+ */
+export async function lookupPromoCode(
+  rawCode: string,
+  catalogSeeded = true
+): Promise<PromoCode | null> {
+  const cleanCode = rawCode
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 30);
+  if (cleanCode.length < 2) return null;
+
+  const docId = sanitizeDocId(cleanCode);
+  try {
+    const snap = await getDoc(doc(db, 'promoCodes', docId));
+    if (snap.exists()) {
+      const data = snap.data() as Omit<PromoCode, 'id'>;
+      return { id: snap.id, ...data };
+    }
+  } catch (err) {
+    console.warn('Promo code lookup warning:', err);
+  }
+
+  if (!catalogSeeded) {
+    return (
+      DEFAULT_PROMO_CODES.find((c) => c.code.toUpperCase() === cleanCode) || null
+    );
+  }
+  return null;
+}
+
 export function subscribeOrders(
   onData: (orders: Order[]) => void,
   onError?: (err: Error) => void
@@ -226,6 +260,7 @@ export function subscribeOrders(
 // PUBLIC CHECKOUT ORDER CREATION
 // ============================================================================
 export async function createCustomerOrder(params: {
+  orderId?: string;
   folio?: string;
   customer: CustomerCheckoutInput;
   items: CartItem[];
@@ -238,14 +273,25 @@ export async function createCustomerOrder(params: {
   paymentMethod?: PaymentMethod;
   stripeSessionId?: string;
   customerAccessCode?: string;
+  collabChannelId?: string;
 }): Promise<{ id: string; folio: string; customerAccessCode: string }> {
   const folio = (params.folio || generateOrderFolio()).trim().toUpperCase().slice(0, 40);
-  const orderId = sanitizeDocId(`${folio}_${Date.now().toString(36)}`);
+  const rawOrderId = (params.orderId || '').trim();
+  const orderId =
+    rawOrderId && /^[a-zA-Z0-9_-]{4,128}$/.test(rawOrderId)
+      ? rawOrderId
+      : sanitizeDocId(`${folio}_${Date.now().toString(36)}`);
   const path = `orders/${orderId}`;
   const cleanCustomerCode = normalizeCustomerAccessCode(params.customerAccessCode || '');
   const validCustomerCode = isValidCustomerAccessCodeFormat(cleanCustomerCode)
     ? cleanCustomerCode
     : '';
+  const cleanChannelId = (params.collabChannelId || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '');
+  const validChannelId =
+    cleanChannelId.length >= 24 && cleanChannelId.length <= 64 ? cleanChannelId : '';
 
   const addr = params.customer.shippingAddress;
   const cleanShippingAddress = {
@@ -278,6 +324,8 @@ export async function createCustomerOrder(params: {
     paymentStatus: 'pendiente_pago' as PaymentStatus,
     stripeSessionId: (params.stripeSessionId || '').trim().slice(0, 160),
     customerAccessCode: validCustomerCode,
+    trackingCarrier: '',
+    trackingNumber: '',
     status: 'pendiente' as OrderStatus,
     adminNotes: '',
     createdAt: serverTimestamp(),
@@ -287,11 +335,11 @@ export async function createCustomerOrder(params: {
   try {
     await setDoc(doc(db, 'orders', orderId), payload);
     const cleanPromo = payload.couponCode.replace(/[^A-Z0-9_-]/g, '');
-    if (cleanPromo.length >= 2) {
+    if (cleanPromo.length >= 2 && validChannelId) {
       const { itemCount, itemsSummary } = buildCollaboratorSaleSummary(payload.items);
       const netSale = Math.max(0, Number((payload.subtotal - payload.discount).toFixed(2)));
       try {
-        await setDoc(doc(db, 'collaboratorSales', orderId), {
+        await setDoc(doc(db, 'collaboratorChannels', validChannelId, 'sales', orderId), {
           folio,
           promoCode: cleanPromo,
           subtotal: payload.subtotal,
@@ -331,6 +379,8 @@ export async function createCustomerOrder(params: {
           total: payload.total,
           paymentStatus: 'pendiente_pago' as PaymentStatus,
           orderStatus: 'pendiente' as OrderStatus,
+          trackingCarrier: '',
+          trackingNumber: '',
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
@@ -594,7 +644,12 @@ export async function updateOrderStatusAndNotes(
   orderId: string,
   status: OrderStatus,
   adminNotes: string,
-  paymentStatus?: PaymentStatus
+  paymentStatus?: PaymentStatus,
+  options?: {
+    trackingCarrier?: string;
+    trackingNumber?: string;
+    collabChannelId?: string;
+  }
 ): Promise<void> {
   try {
     const orderRef = doc(db, 'orders', orderId);
@@ -606,9 +661,38 @@ export async function updateOrderStatusAndNotes(
     if (paymentStatus) {
       updatePayload.paymentStatus = paymentStatus;
     }
+    if (options && typeof options.trackingCarrier === 'string') {
+      updatePayload.trackingCarrier = options.trackingCarrier.trim().slice(0, 60);
+    }
+    if (options && typeof options.trackingNumber === 'string') {
+      updatePayload.trackingNumber = options.trackingNumber.trim().slice(0, 80);
+    }
     await updateDoc(orderRef, updatePayload);
 
-    // Sync PII-free collaborator sale status if this order used a promo code
+    // Sync PII-free collaborator sale status in scoped collaboratorChannels (and legacy fallback)
+    const cleanChannelId = (options?.collabChannelId || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
+    if (cleanChannelId.length >= 24 && cleanChannelId.length <= 64) {
+      try {
+        const chSaleRef = doc(db, 'collaboratorChannels', cleanChannelId, 'sales', orderId);
+        const chSaleSnap = await getDoc(chSaleRef);
+        if (chSaleSnap.exists()) {
+          const saleUpdate: Record<string, unknown> = {
+            orderStatus: status,
+            updatedAt: serverTimestamp(),
+          };
+          if (paymentStatus) {
+            saleUpdate.paymentStatus = paymentStatus;
+          }
+          await updateDoc(chSaleRef, saleUpdate);
+        }
+      } catch (syncErr) {
+        console.warn('Scoped collaborator sale sync skipped:', syncErr);
+      }
+    }
+
     try {
       const saleRef = doc(db, 'collaboratorSales', orderId);
       const saleSnap = await getDoc(saleRef);
@@ -622,11 +706,11 @@ export async function updateOrderStatusAndNotes(
         }
         await updateDoc(saleRef, saleUpdate);
       }
-    } catch (syncErr) {
-      console.warn('Collaborator sale status sync skipped:', syncErr);
+    } catch {
+      // Legacy collaboratorSales doc may not exist
     }
 
-    // Sync passwordless customer portal order status if linked to a customerAccessCode
+    // Sync passwordless customer portal order status & tracking if linked to a customerAccessCode
     try {
       const orderSnap = await getDoc(orderRef);
       const accessCode = normalizeCustomerAccessCode(
@@ -643,6 +727,12 @@ export async function updateOrderStatusAndNotes(
           if (paymentStatus) {
             portalUpdate.paymentStatus = paymentStatus;
           }
+          if (options && typeof options.trackingCarrier === 'string') {
+            portalUpdate.trackingCarrier = options.trackingCarrier.trim().slice(0, 60);
+          }
+          if (options && typeof options.trackingNumber === 'string') {
+            portalUpdate.trackingNumber = options.trackingNumber.trim().slice(0, 80);
+          }
           await updateDoc(portalRef, portalUpdate);
         }
       }
@@ -654,7 +744,10 @@ export async function updateOrderStatusAndNotes(
   }
 }
 
-export async function deleteOrder(orderId: string): Promise<void> {
+export async function deleteOrder(
+  orderId: string,
+  collabChannelId?: string
+): Promise<void> {
   try {
     let linkedCustomerCode = '';
     try {
@@ -667,10 +760,22 @@ export async function deleteOrder(orderId: string): Promise<void> {
     }
 
     await deleteDoc(doc(db, 'orders', orderId));
+
+    const cleanChannelId = (collabChannelId || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '');
+    if (cleanChannelId.length >= 24 && cleanChannelId.length <= 64) {
+      try {
+        await deleteDoc(doc(db, 'collaboratorChannels', cleanChannelId, 'sales', orderId));
+      } catch {
+        // No scoped collaborator sale doc existed
+      }
+    }
     try {
       await deleteDoc(doc(db, 'collaboratorSales', orderId));
     } catch {
-      // No collaborator sale doc existed for this order
+      // No legacy collaborator sale doc existed for this order
     }
     if (isValidCustomerAccessCodeFormat(linkedCustomerCode)) {
       try {
@@ -997,25 +1102,24 @@ function getSaleTimestampMs(createdAt: CollaboratorSale['createdAt']): number {
   return 0;
 }
 
-export function subscribeCollaboratorSalesByPromoCode(
-  promoCode: string,
+export function subscribeCollaboratorSalesByChannel(
+  channelId: string,
   onData: (sales: CollaboratorSale[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  const cleanPromo = promoCode
+  const cleanChannelId = channelId
     .trim()
     .toUpperCase()
     .replace(/[^A-Z0-9_-]/g, '')
-    .slice(0, 30);
+    .slice(0, 64);
 
-  if (cleanPromo.length < 2) {
+  if (cleanChannelId.length < 24) {
     onData([]);
     return () => {};
   }
 
   const q = query(
-    collection(db, 'collaboratorSales'),
-    where('promoCode', '==', cleanPromo),
+    collection(db, 'collaboratorChannels', cleanChannelId, 'sales'),
     limit(200)
   );
 
@@ -1029,17 +1133,24 @@ export function subscribeCollaboratorSalesByPromoCode(
     },
     (error) => {
       if (onError) onError(error);
-      console.warn('Collaborator sales listener warning:', error.message);
+      console.warn('Collaborator channel sales listener warning:', error.message);
     }
   );
 }
 
 export async function syncHistoricalOrdersToCollaboratorSales(
-  orders: Order[]
+  orders: Order[],
+  channelsByPromo: Record<string, string>
 ): Promise<number> {
   const eligible = orders.filter((o) => {
     const code = (o.couponCode || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
-    return code.length >= 2 && Boolean(o.id) && Boolean(o.folio);
+    const channelId = channelsByPromo[code] || '';
+    return (
+      code.length >= 2 &&
+      channelId.length >= 24 &&
+      Boolean(o.id) &&
+      Boolean(o.folio)
+    );
   });
 
   if (eligible.length === 0) return 0;
@@ -1058,6 +1169,9 @@ export async function syncHistoricalOrdersToCollaboratorSales(
           .toUpperCase()
           .replace(/[^A-Z0-9_-]/g, '')
           .slice(0, 30);
+        const channelId = channelsByPromo[cleanPromo];
+        if (!channelId) continue;
+
         const { itemCount, itemsSummary } = buildCollaboratorSaleSummary(order.items || []);
         const subtotal = Math.max(0, Number((order.subtotal || 0).toFixed(2)));
         const discount = Math.max(0, Number((order.discount || 0).toFixed(2)));
@@ -1080,7 +1194,7 @@ export async function syncHistoricalOrdersToCollaboratorSales(
           );
         }
 
-        batch.set(doc(db, 'collaboratorSales', order.id), {
+        batch.set(doc(db, 'collaboratorChannels', channelId, 'sales', order.id), {
           folio: order.folio.trim().toUpperCase().slice(0, 40),
           promoCode: cleanPromo,
           subtotal,
@@ -1101,7 +1215,7 @@ export async function syncHistoricalOrdersToCollaboratorSales(
     }
     return synced;
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'collaboratorSales');
+    handleFirestoreError(error, OperationType.WRITE, 'collaboratorChannels');
   }
 }
 
@@ -1211,12 +1325,20 @@ function buildCustomerPortalOrderItems(items: CartItem[]): CustomerPortalOrderIt
   return items.slice(0, 50).map((item) => {
     if (item.type === 'individual') {
       return {
-        label: `[${item.aromaCodigo}] ${item.aromaNombre}`.slice(0, 120),
+        label: item.aromaNombre.slice(0, 120),
         detail: `${item.size} · ${item.concentrationLabel} · ${item.modelName}${
           item.withFeromonas ? ' · +Feromonas' : ''
         }`.slice(0, 160),
         quantity: Math.max(1, Math.round(item.quantity || 1)),
         total: Math.max(0, Number((item.total || 0).toFixed(2))),
+        reorderSpec: {
+          type: 'individual',
+          size: item.size,
+          modelId: item.modelId,
+          concentrationKey: item.concentrationKey,
+          aromaNombre: item.aromaNombre.slice(0, 160),
+          withFeromonas: Boolean(item.withFeromonas),
+        },
       };
     }
     if (item.type === 'promo') {
@@ -1228,15 +1350,70 @@ function buildCustomerPortalOrderItems(items: CartItem[]): CustomerPortalOrderIt
         detail: `${item.concentrationLabel} · ${item.modelName} · ${aromasList}`.slice(0, 160),
         quantity: 1,
         total: Math.max(0, Number((item.total || 0).toFixed(2))),
+        reorderSpec: {
+          type: 'promo',
+          volume: item.volume,
+          modelId: item.modelId,
+          concentrationKey: item.concentrationKey,
+          promoAromas: item.aromas.slice(0, 20).map((a) => ({
+            nombre: a.nombre.slice(0, 160),
+            quantity: Math.max(1, Math.round(a.quantity || 1)),
+            withFeromonas: Boolean(a.withFeromonas),
+          })),
+        },
       };
     }
     return {
       label: item.productName.slice(0, 120),
-      detail: `Aroma: [${item.aromaCodigo}] ${item.aromaNombre}`.slice(0, 160),
+      detail: `Aroma: ${item.aromaNombre}`.slice(0, 160),
       quantity: Math.max(1, Math.round(item.quantity || 1)),
       total: Math.max(0, Number((item.total || 0).toFixed(2))),
+      reorderSpec: {
+        type: 'bodycare',
+        productId: item.productId,
+        aromaNombre: item.aromaNombre.slice(0, 160),
+      },
     };
   });
+}
+
+const VERIFIED_SESSIONS_STORAGE_KEY = 'aion_verified_sessions_v1';
+
+export interface VerifiedBrowserSessionRecord {
+  paymentStatus: PaymentStatus;
+  verifiedAt: number;
+}
+
+export function saveVerifiedPaymentSessionToBrowser(
+  folio: string,
+  paymentStatus: PaymentStatus
+): void {
+  const cleanFolio = folio.trim().toUpperCase();
+  if (!cleanFolio) return;
+  try {
+    const raw = window.sessionStorage.getItem(VERIFIED_SESSIONS_STORAGE_KEY);
+    const map: Record<string, VerifiedBrowserSessionRecord> = raw
+      ? (JSON.parse(raw) as Record<string, VerifiedBrowserSessionRecord>)
+      : {};
+    map[cleanFolio] = { paymentStatus, verifiedAt: Date.now() };
+    window.sessionStorage.setItem(VERIFIED_SESSIONS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function getVerifiedPaymentSessionsFromBrowser(): Record<
+  string,
+  VerifiedBrowserSessionRecord
+> {
+  try {
+    const raw = window.sessionStorage.getItem(VERIFIED_SESSIONS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, VerifiedBrowserSessionRecord>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
 }
 
 function getPortalOrderTimestampMs(createdAt: CustomerPortalOrder['createdAt']): number {

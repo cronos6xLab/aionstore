@@ -17,6 +17,6 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   }
   const rawSession = req.query?.session_id;
   const sessionId = Array.isArray(rawSession) ? rawSession[0] || '' : rawSession || '';
-  const result = await handleVerifySession(sessionId);
+  const result = await handleVerifySession(sessionId, req.headers, req.socket?.remoteAddress);
   res.status(result.status).json(result.body);
 }

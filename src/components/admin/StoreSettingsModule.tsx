@@ -4,6 +4,7 @@ import { compressImageFileToDataUrl } from '../../lib/pricing';
 import { saveStoreConfig } from '../../lib/storeService';
 import type { StoreConfig } from '../../types';
 import { SafeImage } from '../SafeImage';
+import { ServerSecretsCheckCard } from './ServerSecretsCheckCard';
 import { TelegramBotSettingsCard } from './TelegramBotSettingsCard';
 
 interface StoreSettingsModuleProps {
@@ -68,6 +69,7 @@ export function StoreSettingsModule({ config, onNotify }: StoreSettingsModulePro
   return (
     <div className="space-y-6 max-w-4xl">
       <TelegramBotSettingsCard onNotify={onNotify} />
+      <ServerSecretsCheckCard />
 
       <form onSubmit={handleSubmit} className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">

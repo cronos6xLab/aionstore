@@ -4,11 +4,17 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import {
+  handleAdminGetCollaboratorChannels,
+  handleCollaboratorLogin,
+} from './src/server/collaboratorCore.ts';
+import {
   getStripeMode,
   handleCreateCheckoutSession,
   handleStripeStatus,
+  handleStripeWebhook,
   handleVerifySession,
 } from './src/server/stripeCore.ts';
+import { handleAdminSecretsCheck } from './src/server/secretsCheckCore.ts';
 import {
   handleEncryptTelegramConfig,
   handleGetTelegramConfig,
@@ -21,6 +27,20 @@ const IS_PRODUCTION = process.env.NODE_ENV === 'production';
 
 export const app = express();
 app.set('trust proxy', 1);
+
+// Stripe Webhook MUST receive raw Buffer BEFORE express.json() parses the stream
+app.post(
+  '/api/stripe/webhook',
+  express.raw({ type: 'application/json', limit: '512kb' }),
+  async (req: Request, res: Response) => {
+    const sigHeader = req.headers['stripe-signature'];
+    const signature = Array.isArray(sigHeader) ? sigHeader[0] || '' : sigHeader || '';
+    const rawBody = Buffer.isBuffer(req.body) ? req.body : Buffer.from('');
+    const result = await handleStripeWebhook(rawBody, signature);
+    res.status(result.status).json(result.body);
+  }
+);
+
 app.use(express.json({ limit: '512kb' }));
 
 // Health / Stripe availability status (never returns any secret value)
@@ -33,7 +53,8 @@ app.get('/api/stripe/status', (_req: Request, res: Response) => {
 app.post('/api/stripe/create-checkout-session', async (req: Request, res: Response) => {
   const result = await handleCreateCheckoutSession(
     req.body as Record<string, unknown> | undefined,
-    req.headers
+    req.headers,
+    req.socket.remoteAddress
   );
   res.status(result.status).json(result.body);
 });
@@ -41,7 +62,25 @@ app.post('/api/stripe/create-checkout-session', async (req: Request, res: Respon
 // Verify a Stripe Checkout Session directly with Stripe
 app.get('/api/stripe/verify-session', async (req: Request, res: Response) => {
   const sessionId = String(req.query.session_id || '');
-  const result = await handleVerifySession(sessionId);
+  const result = await handleVerifySession(sessionId, req.headers, req.socket.remoteAddress);
+  res.status(result.status).json(result.body);
+});
+
+// Collaborator portal server-verified login & scoped HMAC channel derivation
+app.post('/api/collaborator/login', async (req: Request, res: Response) => {
+  const result = await handleCollaboratorLogin(
+    req.body as Record<string, unknown> | undefined,
+    req.headers,
+    req.socket.remoteAddress
+  );
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/collaborator/channels', async (req: Request, res: Response) => {
+  const result = await handleAdminGetCollaboratorChannels(
+    req.body as Record<string, unknown> | undefined,
+    req.headers
+  );
   res.status(result.status).json(result.body);
 });
 
@@ -64,6 +103,12 @@ app.post('/api/telegram/test', async (req: Request, res: Response) => {
     req.body as Record<string, unknown> | undefined,
     req.headers
   );
+  res.status(result.status).json(result.body);
+});
+
+// Admin server secrets & integrations verification (Firebase Admin Bearer token required)
+app.get('/api/admin/secrets-check', async (req: Request, res: Response) => {
+  const result = await handleAdminSecretsCheck(req.headers);
   res.status(result.status).json(result.body);
 });
 

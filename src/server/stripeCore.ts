@@ -25,6 +25,9 @@ import type {
   ShippingAddress,
   StoreConfig,
 } from '../types.ts';
+import { deriveCollaboratorChannelId } from './collaboratorCore.ts';
+import { syncStripePaymentToFirestore } from './firestoreAdminSync.ts';
+import { checkRateLimit } from './rateLimit.ts';
 import {
   sendTelegramOrderCreatedNotification,
   sendTelegramPaymentStatusNotification,
@@ -129,7 +132,7 @@ async function fetchFirestoreJson(relativePath: string): Promise<unknown | null>
 }
 
 async function fetchFirestoreCollection(
-  collectionId: 'bottles' | 'bodyCare' | 'promoCodes'
+  collectionId: 'bottles' | 'bodyCare'
 ): Promise<FirestoreDoc[] | null> {
   const projectId = firebaseConfig.projectId;
   const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
@@ -181,17 +184,18 @@ async function loadAuthoritativeCatalog(): Promise<{
   config: StoreConfig;
   bottles: BottleModel[];
   bodyCare: BodyCareProduct[];
-  promoCodes: PromoCode[];
+  catalogSeeded: boolean;
 }> {
-  const [cfgDoc, bottlesDocs, bodyCareDocs, promoDocs] = await Promise.all([
+  const [cfgDoc, bottlesDocs, bodyCareDocs] = await Promise.all([
     fetchFirestoreJson('storeConfig/main'),
     fetchFirestoreCollection('bottles'),
     fetchFirestoreCollection('bodyCare'),
-    fetchFirestoreCollection('promoCodes'),
   ]);
 
+  let catalogSeeded = false;
   let config: StoreConfig = DEFAULT_STORE_CONFIG;
   if (cfgDoc && typeof cfgDoc === 'object' && 'fields' in cfgDoc) {
+    catalogSeeded = true;
     const parsed = decodeFirestoreDoc(cfgDoc as FirestoreDoc) as Partial<StoreConfig>;
     config = {
       ...DEFAULT_STORE_CONFIG,
@@ -229,12 +233,7 @@ async function loadAuthoritativeCatalog(): Promise<{
     bodyCare = bodyCareDocs.map((d) => decodeFirestoreDoc(d) as unknown as BodyCareProduct);
   }
 
-  let promoCodes: PromoCode[] = DEFAULT_PROMO_CODES;
-  if (promoDocs && promoDocs.length > 0) {
-    promoCodes = promoDocs.map((d) => decodeFirestoreDoc(d) as unknown as PromoCode);
-  }
-
-  return { config, bottles, bodyCare, promoCodes };
+  return { config, bottles, bodyCare, catalogSeeded };
 }
 
 function validateCustomerInput(
@@ -484,8 +483,19 @@ export function handleStripeStatus(): ApiResult {
 
 export async function handleCreateCheckoutSession(
   body: Record<string, unknown> | undefined,
-  headers: Record<string, string | string[] | undefined>
+  headers: Record<string, string | string[] | undefined>,
+  remoteAddr?: string
 ): Promise<ApiResult> {
+  const rate = checkRateLimit('stripe_checkout', headers, remoteAddr, 12, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return {
+      status: 429,
+      body: {
+        error: `Demasiados intentos de pago seguidos. Por favor espera ${rate.retryAfterSec} segundos e inténtalo de nuevo.`,
+      },
+    };
+  }
+
   const stripe = getStripeClient();
   if (!stripe) {
     return {
@@ -504,6 +514,15 @@ export async function handleCreateCheckoutSession(
   }
   const customer = customerCheck.data;
 
+  const rawCustomerAccessCode = String(body?.customerAccessCode || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '');
+  const customerAccessCode =
+    rawCustomerAccessCode.length >= 10 && rawCustomerAccessCode.length <= 32
+      ? rawCustomerAccessCode
+      : '';
+
   try {
     const catalog = await loadAuthoritativeCatalog();
     const itemsCheck = recalculateVerifiedItems(body?.items, catalog);
@@ -520,14 +539,14 @@ export async function handleCreateCheckoutSession(
 
     let matchedCoupon: PromoCode | null = null;
     if (rawCoupon) {
-      matchedCoupon =
-        catalog.promoCodes.find((c) => c.code.toUpperCase() === rawCoupon && c.active) || null;
-      if (!matchedCoupon) {
-        const directPromo = await fetchSinglePromoCode(rawCoupon);
-        if (directPromo && directPromo.active) {
-          matchedCoupon = directPromo;
-        }
+      const directPromo = await fetchSinglePromoCode(rawCoupon);
+      if (directPromo && directPromo.active) {
+        matchedCoupon = directPromo;
+      } else if (!catalog.catalogSeeded) {
+        matchedCoupon =
+          DEFAULT_PROMO_CODES.find((c) => c.code.toUpperCase() === rawCoupon && c.active) || null;
       }
+
       if (!matchedCoupon) {
         return {
           status: 400,
@@ -547,10 +566,14 @@ export async function handleCreateCheckoutSession(
     }
 
     const folio = generateOrderFolio();
+    const orderId = sanitizeDocId(`${folio}_${Date.now().toString(36)}`);
+    const collabChannelId = matchedCoupon
+      ? deriveCollaboratorChannelId(matchedCoupon.code) || ''
+      : '';
 
     const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = verifiedItems.map((item) => {
       if (item.type === 'individual') {
-        const name = `[${item.aromaCodigo}] ${item.aromaNombre}`;
+        const name = item.aromaNombre || 'Fragancia Aion';
         const desc = `${item.modelName} (${item.size}) · ${item.concentrationLabel}${
           item.withFeromonas ? ' · +Feromonas' : ''
         }`;
@@ -566,7 +589,7 @@ export async function handleCreateCheckoutSession(
       if (item.type === 'promo') {
         const name = `Paquete ${item.required}×${item.payFor} (${item.volume}) · ${item.modelName}`;
         const aromasDesc = item.aromas
-          .map((a) => `${a.codigo} ${a.nombre} ×${a.quantity}${a.withFeromonas ? ' (+Fero)' : ''}`)
+          .map((a) => `${a.nombre} ×${a.quantity}${a.withFeromonas ? ' (+Fero)' : ''}`)
           .join(', ');
         return {
           quantity: 1,
@@ -587,7 +610,7 @@ export async function handleCreateCheckoutSession(
           unit_amount: Math.round(item.unitPrice * 100),
           product_data: {
             name: item.productName.slice(0, 120),
-            description: `Aroma: [${item.aromaCodigo}] ${item.aromaNombre}`.slice(0, 240),
+            description: `Aroma: ${item.aromaNombre}`.slice(0, 240),
           },
         },
       };
@@ -635,6 +658,9 @@ export async function handleCreateCheckoutSession(
     const baseUrl = resolveRequestBaseUrl(headers);
     const metadata: Record<string, string> = {
       folio,
+      orderId,
+      customerAccessCode,
+      collabChannelId,
       customerName: customer.customerName.slice(0, 120),
       customerPhone: customer.customerPhone.slice(0, 30),
       shippingAddress: customer.customerAddress.slice(0, 480),
@@ -690,6 +716,8 @@ export async function handleCreateCheckoutSession(
         sessionId: session.id,
         url: session.url,
         folio,
+        orderId,
+        collabChannelId,
         couponCode: matchedCoupon?.code || '',
         items: verifiedItems,
         customer,
@@ -719,7 +747,21 @@ export async function handleCreateCheckoutSession(
   }
 }
 
-export async function handleVerifySession(sessionIdRaw: string): Promise<ApiResult> {
+export async function handleVerifySession(
+  sessionIdRaw: string,
+  headers: Record<string, string | string[] | undefined> = {},
+  remoteAddr?: string
+): Promise<ApiResult> {
+  const rate = checkRateLimit('stripe_verify', headers, remoteAddr, 60, 5 * 60 * 1000);
+  if (!rate.allowed) {
+    return {
+      status: 429,
+      body: {
+        error: `Demasiadas consultas de verificación. Intenta de nuevo en ${rate.retryAfterSec} segundos.`,
+      },
+    };
+  }
+
   const stripe = getStripeClient();
   if (!stripe) {
     return { status: 503, body: { error: 'Stripe no está configurado en el servidor.' } };
@@ -760,12 +802,31 @@ export async function handleVerifySession(sessionIdRaw: string): Promise<ApiResu
     const safeVoucherUrl = rawVoucherUrl.startsWith('https://') ? rawVoucherUrl : '';
 
     const folio = session.metadata?.folio || session.client_reference_id || '';
+    const orderId = session.metadata?.orderId || '';
+    const customerAccessCode = session.metadata?.customerAccessCode || '';
+    const collabChannelId = session.metadata?.collabChannelId || '';
     const amountTotal = Number(((session.amount_total || 0) / 100).toFixed(2));
     const currency = (session.currency || 'mxn').toUpperCase();
     const customerName = session.metadata?.customerName || session.customer_details?.name || '';
     const customerPhone = session.metadata?.customerPhone || '';
     const couponCode = session.metadata?.couponCode || '';
     const shippingAddress = session.metadata?.shippingAddress || '';
+
+    let firestoreSynced = false;
+    if (
+      paymentStatus === 'pagado' ||
+      paymentStatus === 'oxxo_pendiente' ||
+      paymentStatus === 'fallido'
+    ) {
+      const syncResult = await syncStripePaymentToFirestore({
+        orderId,
+        customerAccessCode,
+        collabChannelId,
+        paymentStatus,
+        promoteOrderStatus: paymentStatus === 'pagado' ? 'confirmado' : undefined,
+      });
+      firestoreSynced = syncResult.synced;
+    }
 
     if (paymentStatus === 'pagado' || paymentStatus === 'oxxo_pendiente') {
       await sendTelegramPaymentStatusNotification({
@@ -786,6 +847,7 @@ export async function handleVerifySession(sessionIdRaw: string): Promise<ApiResu
       body: {
         sessionId: session.id,
         folio,
+        orderId,
         paymentStatus,
         stripePaymentStatus: session.payment_status,
         sessionStatus: session.status,
@@ -794,10 +856,114 @@ export async function handleVerifySession(sessionIdRaw: string): Promise<ApiResu
         customerName,
         shippingAddress,
         oxxoVoucherUrl: safeVoucherUrl,
+        firestoreSynced,
       },
     };
   } catch (err) {
     console.error('Stripe verify session error:', err instanceof Error ? err.message : 'unknown');
     return { status: 404, body: { error: 'No se encontró la sesión de pago en Stripe.' } };
   }
+}
+
+export async function handleStripeWebhook(
+  rawBody: Buffer,
+  signature: string
+): Promise<ApiResult> {
+  const stripe = getStripeClient();
+  const webhookSecret = (process.env.STRIPE_WEBHOOK_SECRET || '').trim();
+  if (!stripe || !webhookSecret) {
+    return {
+      status: 503,
+      body: { error: 'STRIPE_WEBHOOK_SECRET no está configurado en el servidor.' },
+    };
+  }
+  if (!signature) {
+    return { status: 400, body: { error: 'Falta firma de Stripe (stripe-signature).' } };
+  }
+
+  let event: Stripe.Event;
+  try {
+    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
+  } catch (err) {
+    console.warn('Stripe webhook signature verification failed:', err instanceof Error ? err.message : 'invalid');
+    return { status: 400, body: { error: 'Firma de webhook de Stripe inválida.' } };
+  }
+
+  const relevantTypes = new Set([
+    'checkout.session.completed',
+    'checkout.session.async_payment_succeeded',
+    'checkout.session.async_payment_failed',
+    'checkout.session.expired',
+  ]);
+
+  if (!relevantTypes.has(event.type)) {
+    return { status: 200, body: { received: true, ignored: true } };
+  }
+
+  const session = event.data.object as Stripe.Checkout.Session;
+  let paymentStatus: PaymentStatus | null = null;
+  if (
+    event.type === 'checkout.session.async_payment_succeeded' ||
+    (event.type === 'checkout.session.completed' && session.payment_status === 'paid')
+  ) {
+    paymentStatus = 'pagado';
+  } else if (
+    event.type === 'checkout.session.completed' &&
+    session.payment_status === 'unpaid' &&
+    session.payment_method_types?.includes('oxxo')
+  ) {
+    paymentStatus = 'oxxo_pendiente';
+  } else if (
+    event.type === 'checkout.session.async_payment_failed' ||
+    event.type === 'checkout.session.expired'
+  ) {
+    paymentStatus = 'fallido';
+  }
+
+  if (!paymentStatus) {
+    return { status: 200, body: { received: true } };
+  }
+
+  const folio = session.metadata?.folio || session.client_reference_id || '';
+  const orderId = session.metadata?.orderId || '';
+  const customerAccessCode = session.metadata?.customerAccessCode || '';
+  const collabChannelId = session.metadata?.collabChannelId || '';
+  const amountTotal = Number(((session.amount_total || 0) / 100).toFixed(2));
+  const currency = (session.currency || 'mxn').toUpperCase();
+  const customerName = session.metadata?.customerName || session.customer_details?.name || '';
+  const customerPhone = session.metadata?.customerPhone || '';
+  const couponCode = session.metadata?.couponCode || '';
+  const shippingAddress = session.metadata?.shippingAddress || '';
+
+  const syncResult = await syncStripePaymentToFirestore({
+    orderId,
+    customerAccessCode,
+    collabChannelId,
+    paymentStatus,
+    promoteOrderStatus: paymentStatus === 'pagado' ? 'confirmado' : undefined,
+  });
+
+  if (paymentStatus === 'pagado' || paymentStatus === 'oxxo_pendiente') {
+    await sendTelegramPaymentStatusNotification({
+      sessionId: session.id,
+      folio,
+      paymentStatus,
+      amountTotal,
+      currency,
+      customerName,
+      customerPhone,
+      couponCode,
+      shippingAddress,
+    });
+  }
+
+  return {
+    status: 200,
+    body: {
+      received: true,
+      eventType: event.type,
+      paymentStatus,
+      firestoreSynced: syncResult.synced,
+    },
+  };
 }

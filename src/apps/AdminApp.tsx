@@ -4,21 +4,18 @@ import {
   DEFAULT_AROMAS,
   DEFAULT_BODY_CARE,
   DEFAULT_BOTTLES,
-  DEFAULT_PROMO_CODES,
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
 import {
   subscribeAromas,
   subscribeBodyCare,
   subscribeBottles,
-  subscribePromoCodes,
   subscribeStoreConfig,
 } from '../lib/storeService';
 import type {
   Aroma,
   BodyCareProduct,
   BottleModel,
-  PromoCode,
   StoreConfig,
 } from '../types';
 
@@ -32,7 +29,6 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
   const [aromas, setAromas] = useState<Aroma[]>(DEFAULT_AROMAS);
   const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
   const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
-  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +40,6 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
       subscribeAromas((list) => setAromas(list)),
       subscribeBottles((list) => setBottles(list)),
       subscribeBodyCare((list) => setBodyCare(list)),
-      subscribePromoCodes((list) => setPromoCodes(list)),
     ];
     return () => unsubs.forEach((u) => u());
   }, []);
@@ -66,7 +61,6 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
         aromas={aromas}
         bottles={bottles}
         bodyCare={bodyCare}
-        promoCodes={promoCodes}
         onBackToStore={onNavigateStore}
         onNotify={notify}
       />

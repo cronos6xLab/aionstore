@@ -26,6 +26,10 @@ export default async function handler(req: VercelReq, res: VercelRes) {
   } else {
     parsedBody = req.body;
   }
-  const result = await handleCreateCheckoutSession(parsedBody, req.headers);
+  const result = await handleCreateCheckoutSession(
+    parsedBody,
+    req.headers,
+    req.socket?.remoteAddress
+  );
   res.status(result.status).json(result.body);
 }

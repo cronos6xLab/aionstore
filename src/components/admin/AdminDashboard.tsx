@@ -17,6 +17,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { DEFAULT_PROMO_CODES } from '../../data/defaults';
 import { auth, googleProvider } from '../../lib/firebase';
 import {
   checkIsAdminUser,
@@ -24,6 +25,7 @@ import {
   subscribeAllReviews,
   subscribeCollaborators,
   subscribeOrders,
+  subscribePromoCodes,
 } from '../../lib/storeService';
 import type {
   Aroma,
@@ -51,7 +53,6 @@ interface AdminDashboardProps {
   aromas: Aroma[];
   bottles: BottleModel[];
   bodyCare: BodyCareProduct[];
-  promoCodes: PromoCode[];
   onBackToStore: () => void;
   onNotify: (msg: string) => void;
 }
@@ -88,7 +89,6 @@ export function AdminDashboard({
   aromas,
   bottles,
   bodyCare,
-  promoCodes,
   onBackToStore,
   onNotify,
 }: AdminDashboardProps) {
@@ -106,6 +106,7 @@ export function AdminDashboard({
   const [reviewsLoading, setReviewsLoading] = useState(true);
   const [collaborators, setCollaborators] = useState<Collaborator[]>([]);
   const [collaboratorsLoading, setCollaboratorsLoading] = useState(true);
+  const [promoCodes, setPromoCodes] = useState<PromoCode[]>(DEFAULT_PROMO_CODES);
   const [seeding, setSeeding] = useState(false);
 
   useEffect(() => {
@@ -154,10 +155,14 @@ export function AdminDashboard({
         setCollaboratorsLoading(false);
       }
     );
+    const unsubPromoCodes = subscribePromoCodes((list) => {
+      setPromoCodes(list);
+    });
     return () => {
       unsubOrders();
       unsubReviews();
       unsubCollaborators();
+      unsubPromoCodes();
     };
   }, [authReady, isAdmin]);
 
@@ -179,6 +184,7 @@ export function AdminDashboard({
     setOrders([]);
     setReviews([]);
     setCollaborators([]);
+    setPromoCodes(DEFAULT_PROMO_CODES);
     onNotify('Sesión cerrada');
   };
 

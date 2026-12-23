@@ -18,6 +18,7 @@ import {
   ShoppingBag,
   Sparkles,
   Tag,
+  Truck,
   X,
 } from 'lucide-react';
 import { CONCENTRATIONS } from '../../data/defaults';
@@ -44,9 +45,9 @@ interface PerfumeConfiguratorProps {
   config: StoreConfig;
   aromas: Aroma[];
   bottles: BottleModel[];
-  promoCodes: PromoCode[];
+  cartItems: CartItem[];
   appliedCoupon: PromoCode | null;
-  onApplyCoupon: (code: string) => { ok: boolean; message: string };
+  onApplyCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;
   onRemoveCoupon: () => void;
   onAddToCart: (item: CartItem) => void;
   onOpenAvailabilityInfo: () => void;
@@ -69,6 +70,7 @@ export function PerfumeConfigurator({
   config,
   aromas,
   bottles,
+  cartItems,
   appliedCoupon,
   onApplyCoupon,
   onRemoveCoupon,
@@ -118,6 +120,7 @@ export function PerfumeConfigurator({
   // Step 3: Quantity & coupon
   const [quantity, setQuantity] = useState(1);
   const [couponInput, setCouponInput] = useState('');
+  const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [couponFeedback, setCouponFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   const scrollToStepper = () => {
@@ -500,15 +503,46 @@ export function PerfumeConfigurator({
     }
   };
 
-  const handleApplyCouponClick = () => {
-    const res = onApplyCoupon(couponInput);
-    setCouponFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
-    if (res.ok) setCouponInput('');
+  const handleApplyCouponClick = async () => {
+    if (applyingCoupon) return;
+    setApplyingCoupon(true);
+    try {
+      const res = await onApplyCoupon(couponInput);
+      setCouponFeedback({ type: res.ok ? 'success' : 'error', text: res.message });
+      if (res.ok) setCouponInput('');
+    } finally {
+      setApplyingCoupon(false);
+    }
   };
 
   const packageSaving = isStep1Complete
     ? baseUnitPrice * (packageRule.required - packageRule.payFor)
     : 0;
+
+  const cartSubtotal = useMemo(
+    () => cartItems.reduce((sum, item) => sum + item.total, 0),
+    [cartItems]
+  );
+  const hasCartFreeShippingPromo = useMemo(
+    () =>
+      cartItems.some(
+        (item) =>
+          item.type === 'promo' && (config.packages?.[item.volume]?.freeShipping ?? true)
+      ),
+    [cartItems, config.packages]
+  );
+  const projectedSubtotal = cartSubtotal + liveTotal;
+  const projectedFreeShipping =
+    (effectiveMode === 'package' && packageRule.freeShipping) ||
+    hasCartFreeShippingPromo ||
+    (config.freeShippingThreshold > 0 && projectedSubtotal >= config.freeShippingThreshold);
+  const missingForFreeShipping = Math.max(0, config.freeShippingThreshold - projectedSubtotal);
+  const freeShippingProgressPct =
+    projectedFreeShipping
+      ? 100
+      : config.freeShippingThreshold > 0
+      ? Math.min(100, (projectedSubtotal / config.freeShippingThreshold) * 100)
+      : 100;
 
   return (
     <div className="pb-28 lg:pb-20">
@@ -1901,13 +1935,54 @@ export function PerfumeConfigurator({
                     )}
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-[#eeeef0] flex items-baseline justify-between">
-                    <span className="text-sm font-medium text-[#5e5f6e]">
-                      Total de este artículo
-                    </span>
-                    <span className="text-3xl font-bold text-[#131316] tracking-[-0.025em] tabular-nums">
-                      {formatMXN(liveTotal)}
-                    </span>
+                  <div className="mt-5 pt-4 border-t border-[#eeeef0] space-y-3">
+                    <div className="flex items-baseline justify-between">
+                      <span className="text-sm font-medium text-[#5e5f6e]">
+                        Total de este artículo
+                      </span>
+                      <span className="text-3xl font-bold text-[#131316] tracking-[-0.025em] tabular-nums">
+                        {formatMXN(liveTotal)}
+                      </span>
+                    </div>
+
+                    {/* Free-Shipping Progress Indicator */}
+                    {config.freeShippingThreshold > 0 && (
+                      <div className="bg-[#f7f7f8] border border-[#eeeef0] rounded-[10px] px-3.5 py-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs mb-1.5">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-[#131316]">
+                            <Truck
+                              className={`w-3.5 h-3.5 ${
+                                projectedFreeShipping ? 'text-[#15803d]' : 'text-[#6c47ff]'
+                              }`}
+                            />
+                            {projectedFreeShipping ? (
+                              <span className="text-[#15803d] font-semibold">
+                                ¡Envío gratis incluido!
+                              </span>
+                            ) : (
+                              <span>
+                                Te faltan{' '}
+                                <strong className="tabular-nums">
+                                  {formatMXN(missingForFreeShipping)}
+                                </strong>{' '}
+                                para envío gratis
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-mono text-[11px] text-[#747686] tabular-nums shrink-0">
+                            {Math.round(freeShippingProgressPct)}%
+                          </span>
+                        </div>
+                        <div className="h-1.5 bg-[#d9d9de] rounded-full overflow-hidden">
+                          <div
+                            className={`h-full transition-all duration-300 rounded-full ${
+                              projectedFreeShipping ? 'bg-[#15803d]' : 'bg-[#6c47ff]'
+                            }`}
+                            style={{ width: `${freeShippingProgressPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -1944,7 +2019,7 @@ export function PerfumeConfigurator({
                           onKeyDown={(e) => {
                             if (e.key === 'Enter') {
                               e.preventDefault();
-                              handleApplyCouponClick();
+                              void handleApplyCouponClick();
                             }
                           }}
                           placeholder="Ej. A10N"
@@ -1953,10 +2028,11 @@ export function PerfumeConfigurator({
                         />
                         <button
                           type="button"
-                          onClick={handleApplyCouponClick}
-                          className="min-h-[42px] px-5 py-2 bg-white border border-[#d9d9de] hover:bg-[#f7f7f8] text-[#131316] text-[13px] font-medium rounded-[6px] shadow-clerk-outline transition-colors cursor-pointer whitespace-nowrap"
+                          disabled={applyingCoupon}
+                          onClick={() => void handleApplyCouponClick()}
+                          className="min-h-[42px] px-5 py-2 bg-white border border-[#d9d9de] hover:bg-[#f7f7f8] disabled:opacity-60 text-[#131316] text-[13px] font-medium rounded-[6px] shadow-clerk-outline transition-colors cursor-pointer whitespace-nowrap"
                         >
-                          Aplicar
+                          {applyingCoupon ? 'Validando...' : 'Aplicar'}
                         </button>
                       </div>
                       {couponFeedback && (
@@ -2093,18 +2169,55 @@ export function PerfumeConfigurator({
                 </div>
               )}
 
-              <div className="py-4 flex items-baseline justify-between gap-2">
-                <span className="text-[13px] font-medium text-[#9394a1]">
-                  {isStep1Complete ? 'Precio final' : 'Progreso'}
-                </span>
-                {isStep1Complete ? (
-                  <span className="text-3xl font-bold text-white tracking-[-0.025em] tabular-nums">
-                    {formatMXN(liveTotal)}
+              <div className="py-4 space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-[13px] font-medium text-[#9394a1]">
+                    {isStep1Complete ? 'Precio final' : 'Progreso'}
                   </span>
-                ) : (
-                  <span className="text-sm font-mono font-medium text-[#5de3ff] tabular-nums">
-                    {step1SelectedCount} de 4 opciones
-                  </span>
+                  {isStep1Complete ? (
+                    <span className="text-3xl font-bold text-white tracking-[-0.025em] tabular-nums">
+                      {formatMXN(liveTotal)}
+                    </span>
+                  ) : (
+                    <span className="text-sm font-mono font-medium text-[#5de3ff] tabular-nums">
+                      {step1SelectedCount} de 4 opciones
+                    </span>
+                  )}
+                </div>
+
+                {isStep1Complete && config.freeShippingThreshold > 0 && (
+                  <div className="bg-white/[0.05] border border-white/10 rounded-[10px] px-3 py-2.5">
+                    <div className="flex items-center justify-between gap-2 text-[11px] mb-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-[#d9d9de]">
+                        <Truck
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            projectedFreeShipping ? 'text-[#34d399]' : 'text-[#5de3ff]'
+                          }`}
+                        />
+                        {projectedFreeShipping ? (
+                          <span className="text-[#34d399] font-semibold">
+                            ¡Envío gratis incluido!
+                          </span>
+                        ) : (
+                          <span>
+                            Faltan{' '}
+                            <strong className="text-white tabular-nums">
+                              {formatMXN(missingForFreeShipping)}
+                            </strong>{' '}
+                            para envío gratis
+                          </span>
+                        )}
+                      </span>
+                    </div>
+                    <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full transition-all duration-300 rounded-full ${
+                          projectedFreeShipping ? 'bg-[#34d399]' : 'bg-[#6c47ff]'
+                        }`}
+                        style={{ width: `${freeShippingProgressPct}%` }}
+                      />
+                    </div>
+                  </div>
                 )}
               </div>
 

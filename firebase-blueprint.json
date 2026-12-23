@@ -326,6 +326,14 @@
           "maxLength": 32,
           "pattern": "^[A-Z0-9_-]*$"
         },
+        "trackingCarrier": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "trackingNumber": {
+          "type": "string",
+          "maxLength": 80
+        },
         "status": {
           "type": "string",
           "enum": ["pendiente", "nuevo", "confirmado", "preparando", "enviado", "entregado", "cancelado"]
@@ -672,6 +680,14 @@
           "type": "string",
           "enum": ["pendiente", "nuevo", "confirmado", "preparando", "enviado", "entregado", "cancelado"]
         },
+        "trackingCarrier": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "trackingNumber": {
+          "type": "string",
+          "maxLength": 80
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"
@@ -719,7 +735,7 @@
     },
     "/promoCodes/{codeId}": {
       "schema": { "$ref": "#/entities/PromoCode" },
-      "description": "Discount codes verifiable during checkout and managed by admins."
+      "description": "Discount codes verifiable by exact ID during checkout (no public listing) and managed by admins."
     },
     "/orders/{orderId}": {
       "schema": { "$ref": "#/entities/Order" },
@@ -739,7 +755,11 @@
     },
     "/collaboratorSales/{saleId}": {
       "schema": { "$ref": "#/entities/CollaboratorSale" },
-      "description": "PII-free sales projection keyed by orderId for collaborator commission tracking."
+      "description": "Legacy admin-only collaborator sales projection."
+    },
+    "/collaboratorChannels/{channelId}/sales/{saleId}": {
+      "schema": { "$ref": "#/entities/CollaboratorSale" },
+      "description": "PII-free collaborator sales projection scoped under a server-issued high-entropy channel ID."
     },
     "/telegramConfig/{configId}": {
       "schema": { "$ref": "#/entities/TelegramConfig" },
