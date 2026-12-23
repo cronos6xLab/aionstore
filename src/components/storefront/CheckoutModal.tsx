@@ -6,6 +6,7 @@ import {
   CreditCard,
   ExternalLink,
   Headphones,
+  KeyRound,
   Loader2,
   Lock,
   MapPin,
@@ -20,7 +21,13 @@ import {
   formatShippingAddressLine,
   MEXICAN_STATES,
 } from '../../lib/pricing';
-import { createCustomerOrder } from '../../lib/storeService';
+import {
+  createCustomerOrder,
+  generateCustomerAccessCode,
+  isValidCustomerAccessCodeFormat,
+  normalizeCustomerAccessCode,
+  saveCustomerAccessCodeToDevice,
+} from '../../lib/storeService';
 import type {
   CartItem,
   CustomerCheckoutInput,
@@ -46,6 +53,8 @@ interface CheckoutModalProps {
   items: CartItem[];
   config: StoreConfig;
   appliedCoupon: PromoCode | null;
+  customerAccessCode: string;
+  onCustomerAccessCodeChange: (code: string) => void;
   onPaymentVerified: (session: VerifiedStripeSession) => void;
   onOpenPrivacy: () => void;
   onNotify: (msg: string) => void;
@@ -60,6 +69,8 @@ export function CheckoutModal({
   items,
   config,
   appliedCoupon,
+  customerAccessCode,
+  onCustomerAccessCodeChange,
   onPaymentVerified,
   onOpenPrivacy,
   onNotify,
@@ -82,6 +93,8 @@ export function CheckoutModal({
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState('');
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [useCustomCode, setUseCustomCode] = useState(false);
+  const [customCodeInput, setCustomCodeInput] = useState('');
 
   const [pendingStripeSession, setPendingStripeSession] = useState<{
     sessionId: string;
@@ -89,6 +102,7 @@ export function CheckoutModal({
     folio: string;
     total: number;
     addressLine: string;
+    customerAccessCode: string;
   } | null>(null);
 
   if (!open) return null;
@@ -177,6 +191,22 @@ export function CheckoutModal({
       return;
     }
 
+    let effectiveCustomerCode = '';
+    if (useCustomCode && customCodeInput.trim()) {
+      const normalized = normalizeCustomerAccessCode(customCodeInput);
+      if (!isValidCustomerAccessCodeFormat(normalized)) {
+        setError(
+          'El código personal debe tener formato válido (ej. CLI-7K4M-9X2P) o deja el campo vacío para generar uno nuevo.'
+        );
+        return;
+      }
+      effectiveCustomerCode = normalized;
+    } else if (isValidCustomerAccessCodeFormat(customerAccessCode)) {
+      effectiveCustomerCode = normalizeCustomerAccessCode(customerAccessCode);
+    } else {
+      effectiveCustomerCode = generateCustomerAccessCode();
+    }
+
     setSubmitting(true);
     try {
       const couponCode = appliedCoupon?.code || '';
@@ -218,6 +248,9 @@ export function CheckoutModal({
         return;
       }
 
+      saveCustomerAccessCodeToDevice(effectiveCustomerCode);
+      onCustomerAccessCodeChange(effectiveCustomerCode);
+
       try {
         await createCustomerOrder({
           folio: data.folio,
@@ -231,6 +264,7 @@ export function CheckoutModal({
           total: data.totals?.total ?? totals.total,
           paymentMethod: 'stripe',
           stripeSessionId: data.sessionId,
+          customerAccessCode: effectiveCustomerCode,
         });
       } catch (fsErr) {
         console.error('Order Firestore save warning:', fsErr);
@@ -265,6 +299,7 @@ export function CheckoutModal({
         folio: data.folio,
         total: data.totals?.total ?? totals.total,
         addressLine: validation.customer.customerAddress,
+        customerAccessCode: effectiveCustomerCode,
       });
 
       if (!isInIframe) {
@@ -370,6 +405,15 @@ export function CheckoutModal({
               <p className="text-xs text-[#9394a1] max-w-md mx-auto leading-relaxed">
                 Envío a: <span className="font-medium text-white">{pendingStripeSession.addressLine}</span>
               </p>
+              {pendingStripeSession.customerAccessCode && (
+                <div className="pt-2 mt-2 border-t border-white/10 inline-flex items-center gap-2 text-xs text-[#9394a1]">
+                  <KeyRound className="w-3.5 h-3.5 text-[#5de3ff]" />
+                  <span>Código para ver tus pedidos:</span>
+                  <span className="font-mono font-semibold text-white">
+                    {pendingStripeSession.customerAccessCode}
+                  </span>
+                </div>
+              )}
             </div>
 
             {error && (
@@ -718,6 +762,61 @@ export function CheckoutModal({
                     />
                   </div>
                 </div>
+              </div>
+
+              {/* Section 3: Passwordless Customer Access Code */}
+              <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#131316]">
+                    <KeyRound className="w-3.5 h-3.5 text-[#6c47ff] shrink-0" />
+                    <span>Código personal para tu historial de pedidos</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUseCustomCode((prev) => !prev);
+                      setError('');
+                    }}
+                    className="text-xs font-medium text-[#6c47ff] hover:underline cursor-pointer"
+                  >
+                    {useCustomCode
+                      ? 'Usar código automático'
+                      : customerAccessCode
+                      ? 'Cambiar código'
+                      : '¿Ya tienes un código?'}
+                  </button>
+                </div>
+
+                {useCustomCode ? (
+                  <div className="space-y-1.5">
+                    <input
+                      type="text"
+                      value={customCodeInput}
+                      onChange={(e) => setCustomCodeInput(e.target.value.toUpperCase())}
+                      placeholder="Ej. CLI-7K4M-9X2P"
+                      maxLength={24}
+                      autoCapitalize="characters"
+                      autoCorrect="off"
+                      spellCheck={false}
+                      className={`${inputClass} font-mono uppercase tracking-[0.06em] bg-white`}
+                    />
+                    <p className="text-[11px] text-[#5e5f6e] leading-relaxed">
+                      Ingresa el código de otro dispositivo para guardar este pedido junto a tu historial anterior.
+                    </p>
+                  </div>
+                ) : customerAccessCode ? (
+                  <p className="text-xs text-[#5e5f6e] leading-relaxed">
+                    Este pedido se vinculará automáticamente a tu código{' '}
+                    <span className="font-mono font-semibold text-[#131316] bg-white px-1.5 py-0.5 rounded-[4px] border border-[#d9d9de]">
+                      {customerAccessCode}
+                    </span>{' '}
+                    para que puedas consultarlo desde cualquier dispositivo sin iniciar sesión.
+                  </p>
+                ) : (
+                  <p className="text-xs text-[#5e5f6e] leading-relaxed">
+                    Al continuar generaremos un código personal único (sin correo ni contraseña) para que puedas consultar tus pedidos desde cualquier celular o navegador.
+                  </p>
+                )}
               </div>
 
               {error && (

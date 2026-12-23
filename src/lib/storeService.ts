@@ -30,6 +30,8 @@ import type {
   Collaborator,
   CollaboratorSale,
   CustomerCheckoutInput,
+  CustomerPortalOrder,
+  CustomerPortalOrderItem,
   Order,
   OrderStatus,
   PaymentMethod,
@@ -235,10 +237,15 @@ export async function createCustomerOrder(params: {
   total: number;
   paymentMethod?: PaymentMethod;
   stripeSessionId?: string;
-}): Promise<{ id: string; folio: string }> {
+  customerAccessCode?: string;
+}): Promise<{ id: string; folio: string; customerAccessCode: string }> {
   const folio = (params.folio || generateOrderFolio()).trim().toUpperCase().slice(0, 40);
   const orderId = sanitizeDocId(`${folio}_${Date.now().toString(36)}`);
   const path = `orders/${orderId}`;
+  const cleanCustomerCode = normalizeCustomerAccessCode(params.customerAccessCode || '');
+  const validCustomerCode = isValidCustomerAccessCodeFormat(cleanCustomerCode)
+    ? cleanCustomerCode
+    : '';
 
   const addr = params.customer.shippingAddress;
   const cleanShippingAddress = {
@@ -270,6 +277,7 @@ export async function createCustomerOrder(params: {
     paymentMethod: (params.paymentMethod || 'stripe') as PaymentMethod,
     paymentStatus: 'pendiente_pago' as PaymentStatus,
     stripeSessionId: (params.stripeSessionId || '').trim().slice(0, 160),
+    customerAccessCode: validCustomerCode,
     status: 'pendiente' as OrderStatus,
     adminNotes: '',
     createdAt: serverTimestamp(),
@@ -301,7 +309,37 @@ export async function createCustomerOrder(params: {
         console.warn('Collaborator sale projection skipped:', collabErr);
       }
     }
-    return { id: orderId, folio };
+
+    if (validCustomerCode) {
+      const firstName = (payload.customerName.split(/\s+/)[0] || 'Cliente').slice(0, 60);
+      const destSummary = `${cleanShippingAddress.city}, ${cleanShippingAddress.state} · C.P. ${cleanShippingAddress.postalCode}`.slice(
+        0,
+        140
+      );
+      try {
+        await setDoc(doc(db, 'customerPortals', validCustomerCode, 'orders', orderId), {
+          folio,
+          customerAccessCode: validCustomerCode,
+          customerFirstName: firstName,
+          destinationSummary: destSummary,
+          itemsSummary: buildCustomerPortalOrderItems(payload.items),
+          subtotal: payload.subtotal,
+          discount: payload.discount,
+          couponCode: payload.couponCode,
+          shippingCost: payload.shippingCost,
+          freeShipping: payload.freeShipping,
+          total: payload.total,
+          paymentStatus: 'pendiente_pago' as PaymentStatus,
+          orderStatus: 'pendiente' as OrderStatus,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (portalErr) {
+        console.warn('Customer portal order projection skipped:', portalErr);
+      }
+    }
+
+    return { id: orderId, folio, customerAccessCode: validCustomerCode };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -559,6 +597,7 @@ export async function updateOrderStatusAndNotes(
   paymentStatus?: PaymentStatus
 ): Promise<void> {
   try {
+    const orderRef = doc(db, 'orders', orderId);
     const updatePayload: Record<string, unknown> = {
       status,
       adminNotes: adminNotes.trim().slice(0, 1000),
@@ -567,7 +606,7 @@ export async function updateOrderStatusAndNotes(
     if (paymentStatus) {
       updatePayload.paymentStatus = paymentStatus;
     }
-    await updateDoc(doc(db, 'orders', orderId), updatePayload);
+    await updateDoc(orderRef, updatePayload);
 
     // Sync PII-free collaborator sale status if this order used a promo code
     try {
@@ -586,6 +625,30 @@ export async function updateOrderStatusAndNotes(
     } catch (syncErr) {
       console.warn('Collaborator sale status sync skipped:', syncErr);
     }
+
+    // Sync passwordless customer portal order status if linked to a customerAccessCode
+    try {
+      const orderSnap = await getDoc(orderRef);
+      const accessCode = normalizeCustomerAccessCode(
+        String(orderSnap.data()?.customerAccessCode || '')
+      );
+      if (isValidCustomerAccessCodeFormat(accessCode)) {
+        const portalRef = doc(db, 'customerPortals', accessCode, 'orders', orderId);
+        const portalSnap = await getDoc(portalRef);
+        if (portalSnap.exists()) {
+          const portalUpdate: Record<string, unknown> = {
+            orderStatus: status,
+            updatedAt: serverTimestamp(),
+          };
+          if (paymentStatus) {
+            portalUpdate.paymentStatus = paymentStatus;
+          }
+          await updateDoc(portalRef, portalUpdate);
+        }
+      }
+    } catch (portalSyncErr) {
+      console.warn('Customer portal status sync skipped:', portalSyncErr);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `orders/${orderId}`);
   }
@@ -593,11 +656,28 @@ export async function updateOrderStatusAndNotes(
 
 export async function deleteOrder(orderId: string): Promise<void> {
   try {
+    let linkedCustomerCode = '';
+    try {
+      const snap = await getDoc(doc(db, 'orders', orderId));
+      linkedCustomerCode = normalizeCustomerAccessCode(
+        String(snap.data()?.customerAccessCode || '')
+      );
+    } catch {
+      // Proceed with deletion
+    }
+
     await deleteDoc(doc(db, 'orders', orderId));
     try {
       await deleteDoc(doc(db, 'collaboratorSales', orderId));
     } catch {
       // No collaborator sale doc existed for this order
+    }
+    if (isValidCustomerAccessCodeFormat(linkedCustomerCode)) {
+      try {
+        await deleteDoc(doc(db, 'customerPortals', linkedCustomerCode, 'orders', orderId));
+      } catch {
+        // No customer portal doc existed for this order
+      }
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `orders/${orderId}`);
@@ -1066,5 +1146,141 @@ export async function deleteTelegramConfig(): Promise<void> {
     handleFirestoreError(error, OperationType.DELETE, 'telegramConfig/default');
   }
 }
+
+// ============================================================================
+// PASSWORDLESS CUSTOMER ACCESS CODE & CROSS-DEVICE ORDER HISTORY
+// ============================================================================
+export const CUSTOMER_CODE_STORAGE_KEY = 'aion_customer_access_code';
+
+export function generateCustomerAccessCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const bytes = new Uint8Array(8);
+  crypto.getRandomValues(bytes);
+  let partA = '';
+  let partB = '';
+  for (let i = 0; i < 4; i++) {
+    partA += alphabet[bytes[i] % alphabet.length];
+    partB += alphabet[bytes[i + 4] % alphabet.length];
+  }
+  return `CLI-${partA}-${partB}`;
+}
+
+export function normalizeCustomerAccessCode(raw: string): string {
+  return raw
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9_-]/g, '')
+    .slice(0, 32);
+}
+
+export function isValidCustomerAccessCodeFormat(code: string): boolean {
+  const clean = normalizeCustomerAccessCode(code);
+  return clean.length >= 10 && clean.length <= 32 && /^[A-Z0-9_-]+$/.test(clean);
+}
+
+export function getSavedCustomerAccessCode(): string {
+  try {
+    const saved = window.localStorage.getItem(CUSTOMER_CODE_STORAGE_KEY) || '';
+    const clean = normalizeCustomerAccessCode(saved);
+    return isValidCustomerAccessCodeFormat(clean) ? clean : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveCustomerAccessCodeToDevice(code: string): string {
+  const clean = normalizeCustomerAccessCode(code);
+  if (!isValidCustomerAccessCodeFormat(clean)) return '';
+  try {
+    window.localStorage.setItem(CUSTOMER_CODE_STORAGE_KEY, clean);
+  } catch {
+    // Ignore storage quota errors
+  }
+  return clean;
+}
+
+export function clearCustomerAccessCodeFromDevice(): void {
+  try {
+    window.localStorage.removeItem(CUSTOMER_CODE_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function buildCustomerPortalOrderItems(items: CartItem[]): CustomerPortalOrderItem[] {
+  return items.slice(0, 50).map((item) => {
+    if (item.type === 'individual') {
+      return {
+        label: `[${item.aromaCodigo}] ${item.aromaNombre}`.slice(0, 120),
+        detail: `${item.size} · ${item.concentrationLabel} · ${item.modelName}${
+          item.withFeromonas ? ' · +Feromonas' : ''
+        }`.slice(0, 160),
+        quantity: Math.max(1, Math.round(item.quantity || 1)),
+        total: Math.max(0, Number((item.total || 0).toFixed(2))),
+      };
+    }
+    if (item.type === 'promo') {
+      const aromasList = item.aromas
+        .map((a) => `${a.quantity}× ${a.nombre}${a.withFeromonas ? ' (+Fero)' : ''}`)
+        .join(', ');
+      return {
+        label: `Paquete ${item.required}×${item.payFor} (${item.volume})`.slice(0, 120),
+        detail: `${item.concentrationLabel} · ${item.modelName} · ${aromasList}`.slice(0, 160),
+        quantity: 1,
+        total: Math.max(0, Number((item.total || 0).toFixed(2))),
+      };
+    }
+    return {
+      label: item.productName.slice(0, 120),
+      detail: `Aroma: [${item.aromaCodigo}] ${item.aromaNombre}`.slice(0, 160),
+      quantity: Math.max(1, Math.round(item.quantity || 1)),
+      total: Math.max(0, Number((item.total || 0).toFixed(2))),
+    };
+  });
+}
+
+function getPortalOrderTimestampMs(createdAt: CustomerPortalOrder['createdAt']): number {
+  if (!createdAt) return 0;
+  if (createdAt instanceof Date) return createdAt.getTime();
+  if (typeof createdAt === 'object' && 'seconds' in createdAt) {
+    return createdAt.seconds * 1000;
+  }
+  return 0;
+}
+
+export function subscribeCustomerPortalOrders(
+  accessCode: string,
+  onData: (orders: CustomerPortalOrder[]) => void,
+  onError?: (err: Error) => void
+): Unsubscribe {
+  const cleanCode = normalizeCustomerAccessCode(accessCode);
+  if (!isValidCustomerAccessCodeFormat(cleanCode)) {
+    onData([]);
+    return () => {};
+  }
+
+  const q = query(
+    collection(db, 'customerPortals', cleanCode, 'orders'),
+    limit(100)
+  );
+
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CustomerPortalOrder[] = snap.docs
+        .map((d) => ({ id: d.id, ...(d.data() as Omit<CustomerPortalOrder, 'id'>) }))
+        .sort(
+          (a, b) =>
+            getPortalOrderTimestampMs(b.createdAt) - getPortalOrderTimestampMs(a.createdAt)
+        );
+      onData(list);
+    },
+    (error) => {
+      if (onError) onError(error);
+      console.warn('Customer portal orders listener warning:', error.message);
+    }
+  );
+}
+
 
 

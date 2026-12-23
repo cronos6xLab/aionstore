@@ -97,7 +97,8 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
         o.customerName.toLowerCase().includes(q) ||
         (o.customerEmail || '').toLowerCase().includes(q) ||
         o.customerPhone.toLowerCase().includes(q) ||
-        o.customerAddress.toLowerCase().includes(q)
+        o.customerAddress.toLowerCase().includes(q) ||
+        (o.customerAccessCode || '').toLowerCase().includes(q)
       );
     });
   }, [orders, statusFilter, search]);
@@ -445,6 +446,29 @@ export function OrdersModule({ orders, loading, onNotify }: OrdersModuleProps) {
                   <span className="text-[#5e5f6e]">Teléfono / WhatsApp</span>
                   <span className="font-mono text-[#131316]">{selectedOrder.customerPhone}</span>
                 </div>
+                {selectedOrder.customerAccessCode && (
+                  <div className="flex items-center justify-between gap-4 pt-1">
+                    <span className="text-[#5e5f6e]">Código de cliente</span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(
+                            selectedOrder.customerAccessCode || ''
+                          );
+                          onNotify('Código de cliente copiado');
+                        } catch {
+                          onNotify('No se pudo copiar automáticamente');
+                        }
+                      }}
+                      className="inline-flex items-center gap-1.5 font-mono font-semibold text-[#6c47ff] bg-white border border-[#d9d9de] hover:border-[#6c47ff] px-2 py-0.5 rounded-[5px] cursor-pointer transition-colors"
+                      title="Copiar código para compartir con el cliente"
+                    >
+                      <span>{selectedOrder.customerAccessCode}</span>
+                      <Copy className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
 
                 {selectedOrder.shippingAddress ? (
                   <div className="pt-2 mt-2 border-t border-[#d9d9de] space-y-1">

@@ -14,6 +14,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCustomerAccessCode(code) {
+      return code is string && code.size() >= 10 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -159,7 +163,7 @@ service cloud.firestore {
           'folio', 'customerName', 'customerEmail', 'customerPhone', 'customerAddress',
           'shippingAddress', 'customerNotes', 'items', 'subtotal', 'discount', 'couponCode',
           'shippingCost', 'freeShipping', 'total', 'paymentMethod', 'paymentStatus',
-          'stripeSessionId', 'status', 'adminNotes', 'createdAt', 'updatedAt'
+          'stripeSessionId', 'customerAccessCode', 'status', 'adminNotes', 'createdAt', 'updatedAt'
         ])
         && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
         && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
@@ -179,6 +183,7 @@ service cloud.firestore {
         && (!('paymentMethod' in data) || data.paymentMethod == 'stripe' || data.paymentMethod == 'whatsapp')
         && (!('paymentStatus' in data) || isValidPaymentStatus(data.paymentStatus))
         && (!('stripeSessionId' in data) || (data.stripeSessionId is string && data.stripeSessionId.size() <= 160))
+        && (!('customerAccessCode' in data) || (data.customerAccessCode is string && data.customerAccessCode.size() <= 32 && data.customerAccessCode.matches('^[A-Z0-9_\\-]*$')))
         && isValidOrderStatus(data.status)
         && data.adminNotes is string && data.adminNotes.size() <= 1000
         && data.updatedAt == request.time;
@@ -269,6 +274,35 @@ service cloud.firestore {
         && data.iv is string && data.iv.size() >= 12 && data.iv.size() <= 64
         && data.tag is string && data.tag.size() >= 16 && data.tag.size() <= 64
         && data.data is string && data.data.size() >= 16 && data.data.size() <= 2000
+        && data.updatedAt == request.time;
+    }
+
+    function isValidCustomerPortalOrder(data, accessCode) {
+      return data.keys().hasAll([
+          'folio', 'customerAccessCode', 'customerFirstName', 'destinationSummary',
+          'itemsSummary', 'subtotal', 'discount', 'couponCode', 'shippingCost',
+          'freeShipping', 'total', 'paymentStatus', 'orderStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'folio', 'customerAccessCode', 'customerFirstName', 'destinationSummary',
+          'itemsSummary', 'subtotal', 'discount', 'couponCode', 'shippingCost',
+          'freeShipping', 'total', 'paymentStatus', 'orderStatus', 'createdAt', 'updatedAt'
+        ])
+        && data.folio is string && data.folio.size() >= 4 && data.folio.size() <= 40 && data.folio.matches('^[A-Z0-9\\-]+$')
+        && data.customerAccessCode == accessCode
+        && data.customerFirstName is string && data.customerFirstName.size() >= 1 && data.customerFirstName.size() <= 60
+        && data.destinationSummary is string && data.destinationSummary.size() <= 140
+        && data.itemsSummary is list && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 50
+        && data.itemsSummary[0] is map
+        && data.subtotal is number && data.subtotal >= 0 && data.subtotal <= 500000
+        && data.discount is number && data.discount >= 0 && data.discount <= 500000
+        && data.couponCode is string && data.couponCode.size() <= 30
+        && data.shippingCost is number && data.shippingCost >= 0 && data.shippingCost <= 10000
+        && data.freeShipping is bool
+        && data.total is number && data.total >= 0 && data.total <= 500000
+        && isValidPaymentStatus(data.paymentStatus)
+        && isValidOrderStatus(data.orderStatus)
+        && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
 
@@ -410,6 +444,37 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
         && isAdmin();
       allow delete: if isValidId(saleId) && isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // Customer Passwordless Order History (Scoped by High-Entropy Access Code)
+    // -------------------------------------------------------------------------
+    match /customerPortals/{accessCode} {
+      allow read, write: if false;
+
+      match /orders/{orderId} {
+        allow get: if isValidCustomerAccessCode(accessCode) && isValidId(orderId);
+        allow list: if isValidCustomerAccessCode(accessCode);
+        allow create: if isValidCustomerAccessCode(accessCode)
+          && isValidId(orderId)
+          && isValidCustomerPortalOrder(incoming(), accessCode)
+          && (
+            isAdmin()
+            || (
+              incoming().orderStatus == 'pendiente'
+              && incoming().paymentStatus == 'pendiente_pago'
+              && incoming().createdAt == request.time
+            )
+          );
+        allow update: if isValidCustomerAccessCode(accessCode)
+          && isValidId(orderId)
+          && isValidCustomerPortalOrder(incoming(), accessCode)
+          && incoming().folio == existing().folio
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'updatedAt'])
+          && isAdmin();
+        allow delete: if isValidCustomerAccessCode(accessCode) && isValidId(orderId) && isAdmin();
+      }
     }
 
     // -------------------------------------------------------------------------

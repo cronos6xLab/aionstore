@@ -1,10 +1,15 @@
+import { useState } from 'react';
 import {
   AlertCircle,
   Bell,
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   Headphones,
+  KeyRound,
+  Package,
   Receipt,
   X,
 } from 'lucide-react';
@@ -20,19 +25,27 @@ interface PaymentResultModalProps {
   mode: 'success' | 'cancelled' | null;
   session: VerifiedStripeSession | null;
   cancelledFolio?: string;
+  customerAccessCode?: string;
   config: StoreConfig;
   onClose: () => void;
   onRetryCheckout: () => void;
+  onOpenMyOrders?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 export function PaymentResultModal({
   mode,
   session,
   cancelledFolio,
+  customerAccessCode,
   config,
   onClose,
   onRetryCheckout,
+  onOpenMyOrders,
+  onNotify,
 }: PaymentResultModalProps) {
+  const [copiedCode, setCopiedCode] = useState(false);
+
   if (!mode) return null;
 
   if (mode === 'cancelled') {
@@ -189,6 +202,64 @@ export function PaymentResultModal({
                 <div className="font-semibold text-[#131316] text-sm">{session.customerName}</div>
               )}
               <p className="text-[#5e5f6e] leading-relaxed">{session.shippingAddress}</p>
+            </div>
+          )}
+
+          {customerAccessCode && (
+            <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-4 space-y-3">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="inline-flex items-center gap-1.5 font-mono text-[11px] font-medium text-[#6c47ff] tracking-[0.06em] uppercase">
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" />
+                    <span>Tu código personal de pedidos</span>
+                  </div>
+                  <div className="font-mono text-xl font-bold text-[#131316] tracking-[0.04em] mt-1">
+                    {customerAccessCode}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(customerAccessCode);
+                      setCopiedCode(true);
+                      onNotify?.('Código personal copiado');
+                      window.setTimeout(() => setCopiedCode(false), 2200);
+                    } catch {
+                      onNotify?.('Copia tu código manualmente');
+                    }
+                  }}
+                  className="px-3 py-2 bg-white border border-[#d9d9de] hover:border-[#9394a1] text-[#131316] text-xs font-medium rounded-[6px] shadow-clerk-outline inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  {copiedCode ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-[#15803d]" />
+                      <span>Copiado</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5 text-[#6c47ff]" />
+                      <span>Copiar</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              <p className="text-xs text-[#5e5f6e] leading-relaxed">
+                Guarda este código para consultar el estado y el historial de tus pedidos desde cualquier celular o navegador, sin crear cuenta ni contraseña.
+              </p>
+              {onOpenMyOrders && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenMyOrders();
+                  }}
+                  className="w-full min-h-[38px] py-2 px-3 bg-white border border-[#d9d9de] hover:border-[#6c47ff] text-[#131316] hover:text-[#6c47ff] text-xs font-medium rounded-[6px] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  <Package className="w-3.5 h-3.5" />
+                  <span>Ver mi historial de pedidos</span>
+                </button>
+              )}
             </div>
           )}
 

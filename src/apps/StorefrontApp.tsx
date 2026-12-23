@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Headphones, ShoppingBag, X } from 'lucide-react';
+import { Headphones, Package, ShoppingBag, X } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { BodyCareSection } from '../components/storefront/BodyCareSection';
 import { CartDrawer } from '../components/storefront/CartDrawer';
 import { CheckoutModal, type VerifiedStripeSession } from '../components/storefront/CheckoutModal';
+import { CustomerOrdersModal } from '../components/storefront/CustomerOrdersModal';
 import { PaymentResultModal } from '../components/storefront/PaymentResultModal';
 import { PerfumeConfigurator } from '../components/storefront/PerfumeConfigurator';
 import { PrivacyPolicyModal } from '../components/storefront/PrivacyPolicyModal';
@@ -17,6 +18,10 @@ import {
 } from '../data/defaults';
 import { buildWhatsAppSupportUrl } from '../lib/pricing';
 import {
+  getSavedCustomerAccessCode,
+  isValidCustomerAccessCodeFormat,
+  normalizeCustomerAccessCode,
+  saveCustomerAccessCodeToDevice,
   subscribeApprovedReviews,
   subscribeAromas,
   subscribeBodyCare,
@@ -65,6 +70,10 @@ export default function StorefrontApp() {
   const [cancelledFolio, setCancelledFolio] = useState<string>('');
   const [infoModal, setInfoModal] = useState<'legal' | 'availability' | null>(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [customerAccessCode, setCustomerAccessCode] = useState<string>(() =>
+    getSavedCustomerAccessCode()
+  );
+  const [myOrdersOpen, setMyOrdersOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
@@ -77,6 +86,22 @@ export default function StorefrontApp() {
       subscribeApprovedReviews((list) => setApprovedReviews(list)),
     ];
     return () => unsubs.forEach((u) => u());
+  }, []);
+
+  // Support direct link ?codigo=CLI-XXXX-XXXX to load customer order history on another device
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const codeParam = params.get('codigo');
+    if (!codeParam) return;
+    const normalized = normalizeCustomerAccessCode(codeParam);
+    if (isValidCustomerAccessCodeFormat(normalized)) {
+      saveCustomerAccessCodeToDevice(normalized);
+      setCustomerAccessCode(normalized);
+      setMyOrdersOpen(true);
+    }
+    const url = new URL(window.location.href);
+    url.searchParams.delete('codigo');
+    window.history.replaceState({}, '', url.pathname + url.search + url.hash);
   }, []);
 
   // Verify return from Stripe Checkout (?checkout=success&session_id=... or ?checkout=cancelled)
@@ -327,6 +352,14 @@ export default function StorefrontApp() {
             </a>
             <button
               type="button"
+              onClick={() => setMyOrdersOpen(true)}
+              className="px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 hover:bg-[#eeeef0]/70 hover:text-[#131316] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            >
+              <Package className="w-3.5 h-3.5 text-[#6c47ff]" />
+              <span>Mis pedidos</span>
+            </button>
+            <button
+              type="button"
               onClick={() => setInfoModal('availability')}
               className="px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 hover:bg-[#eeeef0]/70 hover:text-[#131316] transition-colors cursor-pointer"
             >
@@ -361,11 +394,11 @@ export default function StorefrontApp() {
 
       {/* Mobile Category Switcher */}
       <div className="md:hidden bg-[#f7f7f8] px-4 pt-2 pb-3 border-b border-[#eeeef0]">
-        <div className="grid grid-cols-3 gap-1 p-1 bg-white rounded-[8px] shadow-clerk-card">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-white rounded-[8px] shadow-clerk-card">
           <button
             type="button"
             onClick={() => setTab('perfumes')}
-            className={`min-h-[38px] px-2.5 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'perfumes'
                 ? 'bg-[#6c47ff] text-white shadow-clerk-violet'
                 : 'text-[#5e5f6e] hover:bg-[#f7f7f8]'
@@ -376,7 +409,7 @@ export default function StorefrontApp() {
           <button
             type="button"
             onClick={() => setTab('cuerpo')}
-            className={`min-h-[38px] px-2.5 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'cuerpo'
                 ? 'bg-[#6c47ff] text-white shadow-clerk-violet'
                 : 'text-[#5e5f6e] hover:bg-[#f7f7f8]'
@@ -386,10 +419,18 @@ export default function StorefrontApp() {
           </button>
           <a
             href="#resenas"
-            className="min-h-[38px] px-2.5 py-1.5 rounded-[6px] text-xs font-medium text-[#5e5f6e] hover:bg-[#f7f7f8] flex items-center justify-center whitespace-nowrap"
+            className="min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium text-[#5e5f6e] hover:bg-[#f7f7f8] flex items-center justify-center whitespace-nowrap"
           >
             Reseñas
           </a>
+          <button
+            type="button"
+            onClick={() => setMyOrdersOpen(true)}
+            className="min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium text-[#131316] hover:bg-[#f7f7f8] inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+          >
+            <Package className="w-3.5 h-3.5 text-[#6c47ff] shrink-0" />
+            <span>Pedidos</span>
+          </button>
         </div>
       </div>
 
@@ -437,6 +478,14 @@ export default function StorefrontApp() {
             <span className="text-xs text-[#747686]">Alta Concentración · Perfumería Boutique</span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs sm:text-sm">
+            <button
+              type="button"
+              onClick={() => setMyOrdersOpen(true)}
+              className="inline-flex items-center gap-1.5 text-[#131316] font-medium hover:text-[#6c47ff] transition-colors cursor-pointer"
+            >
+              <Package className="w-4 h-4 text-[#6c47ff]" />
+              <span>Mis pedidos</span>
+            </button>
             <a
               href={whatsappSupportUrl}
               target="_blank"
@@ -497,6 +546,8 @@ export default function StorefrontApp() {
         items={cartItems}
         config={config}
         appliedCoupon={appliedCoupon}
+        customerAccessCode={customerAccessCode}
+        onCustomerAccessCodeChange={setCustomerAccessCode}
         onPaymentVerified={handlePaymentVerified}
         onOpenPrivacy={() => setPrivacyOpen(true)}
         onNotify={notify}
@@ -506,6 +557,7 @@ export default function StorefrontApp() {
         mode={paymentResultMode}
         session={verifiedSession}
         cancelledFolio={cancelledFolio}
+        customerAccessCode={customerAccessCode}
         config={config}
         onClose={() => {
           setPaymentResultMode(null);
@@ -516,6 +568,17 @@ export default function StorefrontApp() {
           setPaymentResultMode(null);
           setCheckoutOpen(true);
         }}
+        onOpenMyOrders={() => setMyOrdersOpen(true)}
+        onNotify={notify}
+      />
+
+      <CustomerOrdersModal
+        open={myOrdersOpen}
+        onClose={() => setMyOrdersOpen(false)}
+        accessCode={customerAccessCode}
+        onAccessCodeChange={setCustomerAccessCode}
+        config={config}
+        onNotify={notify}
       />
 
       <PrivacyPolicyModal

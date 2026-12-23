@@ -183,6 +183,7 @@ export interface Order {
   paymentMethod?: PaymentMethod;
   paymentStatus?: PaymentStatus;
   stripeSessionId?: string;
+  customerAccessCode?: string;
   status: OrderStatus;
   adminNotes: string;
   createdAt?: { seconds: number; nanoseconds: number } | Date | null;
@@ -248,4 +249,31 @@ export interface CollaboratorSale {
   createdAt?: { seconds: number; nanoseconds: number } | Date | null;
   updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
 }
+
+export interface CustomerPortalOrderItem {
+  label: string;
+  detail: string;
+  quantity: number;
+  total: number;
+}
+
+export interface CustomerPortalOrder {
+  id: string;
+  folio: string;
+  customerAccessCode: string;
+  customerFirstName: string;
+  destinationSummary: string;
+  itemsSummary: CustomerPortalOrderItem[];
+  subtotal: number;
+  discount: number;
+  couponCode: string;
+  shippingCost: number;
+  freeShipping: boolean;
+  total: number;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  createdAt?: { seconds: number; nanoseconds: number } | Date | null;
+  updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
+}
+
 

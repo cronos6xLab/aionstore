@@ -321,6 +321,11 @@
           "type": "string",
           "maxLength": 160
         },
+        "customerAccessCode": {
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_-]*$"
+        },
         "status": {
           "type": "string",
           "enum": ["pendiente", "nuevo", "confirmado", "preparando", "enviado", "entregado", "cancelado"]
@@ -610,6 +615,89 @@
         "data",
         "updatedAt"
       ]
+    },
+    "CustomerPortalOrder": {
+      "title": "CustomerPortalOrder",
+      "description": "PII-minimized customer order history entry keyed under a high-entropy personal access code so customers can view orders across devices without email/password login.",
+      "type": "object",
+      "properties": {
+        "folio": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[A-Z0-9-]+$"
+        },
+        "customerAccessCode": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 32,
+          "pattern": "^[A-Z0-9_-]+$"
+        },
+        "customerFirstName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "destinationSummary": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "itemsSummary": {
+          "type": "array"
+        },
+        "subtotal": {
+          "type": "number"
+        },
+        "discount": {
+          "type": "number"
+        },
+        "couponCode": {
+          "type": "string",
+          "maxLength": 30
+        },
+        "shippingCost": {
+          "type": "number"
+        },
+        "freeShipping": {
+          "type": "boolean"
+        },
+        "total": {
+          "type": "number"
+        },
+        "paymentStatus": {
+          "type": "string",
+          "enum": ["pendiente_pago", "oxxo_pendiente", "pagado", "fallido", "reembolsado"]
+        },
+        "orderStatus": {
+          "type": "string",
+          "enum": ["pendiente", "nuevo", "confirmado", "preparando", "enviado", "entregado", "cancelado"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "folio",
+        "customerAccessCode",
+        "customerFirstName",
+        "destinationSummary",
+        "itemsSummary",
+        "subtotal",
+        "discount",
+        "couponCode",
+        "shippingCost",
+        "freeShipping",
+        "total",
+        "paymentStatus",
+        "orderStatus",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -656,6 +744,10 @@
     "/telegramConfig/{configId}": {
       "schema": { "$ref": "#/entities/TelegramConfig" },
       "description": "Server-encrypted Telegram bot envelope (no plaintext token or chat ID); admin-only write/delete."
+    },
+    "/customerPortals/{accessCode}/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/CustomerPortalOrder" },
+      "description": "PII-minimized customer order history accessible across devices using the exact high-entropy accessCode."
     }
   }
 }
