@@ -121,14 +121,14 @@ export function BodyCareSection({
             <h1 className="font-serif text-4xl sm:text-5xl font-semibold text-[#161412] tracking-[-0.015em] leading-[1.06] mb-3">
               Cuidado Corporal Orgánico
             </h1>
-            <p className="text-base text-[#5C564E] leading-relaxed">
+            <p className="text-base text-[#555555] leading-relaxed">
               Fórmulas nutritivas diseñadas para prolongar la estela de tu fragancia favorita. Elige cualquier producto y perfúmalo con el aroma de tu elección.
             </p>
           </div>
 
           {activeProducts.length === 0 ? (
-            <div className="bg-white rounded-[16px] border border-[#E6DFD5] shadow-boutique-card p-12 text-center">
-              <p className="text-sm text-[#5C564E]">
+            <div className="bg-white rounded-[16px] border border-[#E5E5E5] shadow-boutique-card p-12 text-center">
+              <p className="text-sm text-[#555555]">
                 No hay productos de cuidado corporal activos en este momento.
               </p>
             </div>
@@ -138,10 +138,10 @@ export function BodyCareSection({
                 <div
                   key={product.id}
                   onClick={() => openModal(product)}
-                  className="group bg-white rounded-[16px] border border-[#E6DFD5] shadow-boutique-card overflow-hidden flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:shadow-boutique-deep active:scale-[0.99] cursor-pointer"
+                  className="group bg-white rounded-[16px] border border-[#E5E5E5] shadow-boutique-card overflow-hidden flex flex-col justify-between transition-all hover:-translate-y-0.5 hover:shadow-boutique-deep active:scale-[0.99] cursor-pointer"
                 >
                   <div>
-                    <div className="aspect-square w-full overflow-hidden bg-[#F4EFE7]">
+                    <div className="aspect-square w-full overflow-hidden bg-[#F5F5F5]">
                       <SafeImage
                         src={product.image}
                         alt={product.name}
@@ -153,7 +153,7 @@ export function BodyCareSection({
                         {product.name}
                       </h3>
                       {product.description && (
-                        <p className="text-[13px] text-[#5C564E] leading-snug line-clamp-2 mb-3">
+                        <p className="text-[13px] text-[#555555] leading-snug line-clamp-2 mb-3">
                           {product.description}
                         </p>
                       )}
@@ -188,19 +188,19 @@ export function BodyCareSection({
           onClick={() => setSelectedProduct(null)}
         >
           <div
-            className="bg-white w-full sm:max-w-xl rounded-t-[18px] sm:rounded-[18px] max-h-[92dvh] flex flex-col overflow-hidden shadow-boutique-modal border border-[#E6DFD5]"
+            className="bg-white w-full sm:max-w-xl rounded-t-[18px] sm:rounded-[18px] max-h-[92dvh] flex flex-col overflow-hidden shadow-boutique-modal border border-[#E5E5E5]"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center">
-              <span className="w-10 h-1 rounded-full bg-[#D8CFC2]" aria-hidden="true" />
+              <span className="w-10 h-1 rounded-full bg-[#D4D4D4]" aria-hidden="true" />
             </div>
 
-            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[#E6DFD5]">
+            <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-[#E5E5E5]">
               <div className="min-w-0 pr-3">
                 <h3 className="font-serif text-2xl font-semibold text-[#161412] leading-tight">
                   Personalizar aroma
                 </h3>
-                <p className="text-xs text-[#5C564E] truncate mt-0.5">
+                <p className="text-xs text-[#555555] truncate mt-0.5">
                   {selectedProduct.name} · {formatMXN(selectedProduct.price)} c/u
                 </p>
               </div>
@@ -208,7 +208,7 @@ export function BodyCareSection({
                 type="button"
                 onClick={() => setSelectedProduct(null)}
                 aria-label="Cerrar"
-                className="w-9 h-9 rounded-[8px] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] hover:border-[#C5B9A7] flex items-center justify-center cursor-pointer shrink-0"
+                className="w-9 h-9 rounded-[8px] border border-[#E5E5E5] text-[#555555] hover:text-[#161412] hover:border-[#BDBDBD] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -226,7 +226,7 @@ export function BodyCareSection({
                   <button
                     type="button"
                     onClick={() => setSelectedAroma(null)}
-                    className="text-xs font-medium text-[#C5B9A7] hover:text-white underline shrink-0 py-1 px-2 cursor-pointer"
+                    className="text-xs font-medium text-[#C5C5C5] hover:text-white underline shrink-0 py-1 px-2 cursor-pointer"
                   >
                     Cambiar
                   </button>
@@ -241,14 +241,14 @@ export function BodyCareSection({
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Buscar aroma por nombre, casa o familia..."
-                  className="w-full min-h-[44px] pl-10 pr-9 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white"
+                  className="w-full min-h-[44px] pl-10 pr-9 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#8F8F8F] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white"
                 />
                 {search && (
                   <button
                     type="button"
                     onClick={() => setSearch('')}
                     aria-label="Limpiar búsqueda"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#7D766C] hover:text-[#161412] cursor-pointer"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#737373] hover:text-[#161412] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -262,7 +262,7 @@ export function BodyCareSection({
                     aria-label="Filtrar por familia olfativa"
                     value={selectedFamily}
                     onChange={(e) => setSelectedFamily(e.target.value)}
-                    className="w-full min-h-[40px] appearance-none pl-3 pr-8 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-xs sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:bg-white cursor-pointer"
+                    className="w-full min-h-[40px] appearance-none pl-3 pr-8 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-xs sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:bg-white cursor-pointer"
                   >
                     {familyStats.map((fam) => (
                       <option key={fam.name} value={fam.name}>
@@ -272,7 +272,7 @@ export function BodyCareSection({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-4 h-4 text-[#7D766C] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown className="w-4 h-4 text-[#737373] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
 
                 <div className="relative">
@@ -280,7 +280,7 @@ export function BodyCareSection({
                     aria-label="Filtrar por casa de inspiración"
                     value={selectedBrand}
                     onChange={(e) => setSelectedBrand(e.target.value)}
-                    className="w-full min-h-[40px] appearance-none pl-3 pr-8 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-xs sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:bg-white cursor-pointer"
+                    className="w-full min-h-[40px] appearance-none pl-3 pr-8 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-xs sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:bg-white cursor-pointer"
                   >
                     {brandStats.map((b) => (
                       <option key={b.name} value={b.name}>
@@ -290,14 +290,14 @@ export function BodyCareSection({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown className="w-4 h-4 text-[#7D766C] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <ChevronDown className="w-4 h-4 text-[#737373] absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 </div>
               </div>
 
               {/* 2-Column Aroma Grid (matching Step 2 of Perfumes) */}
               <div className="max-h-64 overflow-y-auto pr-0.5">
                 {filteredAromas.length === 0 ? (
-                  <p className="p-6 text-sm text-[#5C564E] text-center border border-dashed border-[#E6DFD5] rounded-[10px] bg-[#FAF8F4]">
+                  <p className="p-6 text-sm text-[#555555] text-center border border-dashed border-[#E5E5E5] rounded-[10px] bg-[#F7F7F7]">
                     Sin resultados para tu búsqueda.
                   </p>
                 ) : (
@@ -311,12 +311,12 @@ export function BodyCareSection({
                           onClick={() => setSelectedAroma(a)}
                           className={`p-3 rounded-[10px] border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
                             active
-                              ? 'bg-[#F8F3EA] border-[#8C6A3B] ring-1 ring-[#8C6A3B]/25'
-                              : 'bg-white border-[#E6DFD5] hover:border-[#C5B9A7]'
+                              ? 'bg-[#FAFAFA] border-[#8C6A3B] ring-1 ring-[#8C6A3B]/25'
+                              : 'bg-white border-[#E5E5E5] hover:border-[#BDBDBD]'
                           }`}
                         >
                           <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px] text-[#7D766C] mb-0.5">
+                            <div className="flex items-center gap-1.5 text-[11px] text-[#737373] mb-0.5">
                               <span
                                 className={`w-2 h-2 rounded-full ${getFamilyDotColor(a.familia)} shrink-0`}
                                 aria-hidden="true"
@@ -337,7 +337,7 @@ export function BodyCareSection({
                                 <span>Elegido</span>
                               </>
                             ) : (
-                              <span className="text-[#5C564E] font-medium">Seleccionar</span>
+                              <span className="text-[#555555] font-medium">Seleccionar</span>
                             )}
                           </div>
                         </button>
@@ -347,14 +347,14 @@ export function BodyCareSection({
                 )}
               </div>
 
-              <div className="flex items-center justify-between pt-2 border-t border-[#EFE9DF]">
+              <div className="flex items-center justify-between pt-2 border-t border-[#EFEFEF]">
                 <span className="text-sm font-medium text-[#161412]">Cantidad</span>
-                <div className="inline-flex items-center border border-[#E6DFD5] rounded-[8px] overflow-hidden bg-white">
+                <div className="inline-flex items-center border border-[#E5E5E5] rounded-[8px] overflow-hidden bg-white">
                   <button
                     type="button"
                     onClick={() => setQty((q) => Math.max(1, q - 1))}
                     aria-label="Reducir cantidad"
-                    className="w-10 h-10 flex items-center justify-center text-[#161412] hover:bg-[#FAF8F4] cursor-pointer"
+                    className="w-10 h-10 flex items-center justify-center text-[#161412] hover:bg-[#F7F7F7] cursor-pointer"
                   >
                     <Minus className="w-4 h-4" />
                   </button>
@@ -365,7 +365,7 @@ export function BodyCareSection({
                     type="button"
                     onClick={() => setQty((q) => q + 1)}
                     aria-label="Aumentar cantidad"
-                    className="w-10 h-10 flex items-center justify-center text-[#161412] hover:bg-[#FAF8F4] cursor-pointer"
+                    className="w-10 h-10 flex items-center justify-center text-[#161412] hover:bg-[#F7F7F7] cursor-pointer"
                   >
                     <Plus className="w-4 h-4" />
                   </button>
@@ -373,9 +373,9 @@ export function BodyCareSection({
               </div>
             </div>
 
-            <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#E6DFD5] bg-[#FAF8F4] flex items-center justify-between gap-4">
+            <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#E5E5E5] bg-[#F7F7F7] flex items-center justify-between gap-4">
               <div>
-                <div className="text-xs text-[#5C564E]">Total</div>
+                <div className="text-xs text-[#555555]">Total</div>
                 <div className="text-2xl font-bold text-[#161412] tabular-nums tracking-[-0.02em]">
                   {formatMXN(selectedProduct.price * qty)}
                 </div>

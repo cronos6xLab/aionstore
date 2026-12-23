@@ -27,10 +27,10 @@ export function PrivacyPolicyModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="bg-white w-full sm:max-w-2xl rounded-t-[18px] sm:rounded-[18px] max-h-[90dvh] flex flex-col overflow-hidden border border-[#E6DFD5] shadow-boutique-modal"
+        className="bg-white w-full sm:max-w-2xl rounded-t-[18px] sm:rounded-[18px] max-h-[90dvh] flex flex-col overflow-hidden border border-[#E5E5E5] shadow-boutique-modal"
       >
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-[#E6DFD5] flex items-center justify-between gap-4 bg-[#FAF8F4]">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#E5E5E5] flex items-center justify-between gap-4 bg-[#F7F7F7]">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-9 h-9 rounded-[10px] bg-[#161412] text-[#D4B47A] flex items-center justify-center shrink-0">
               <ShieldCheck className="w-4 h-4" />
@@ -39,7 +39,7 @@ export function PrivacyPolicyModal({
               <h3 className="font-serif text-2xl font-semibold text-[#161412] leading-tight truncate">
                 Aviso de Privacidad Integral
               </h3>
-              <p className="text-xs text-[#5C564E]">
+              <p className="text-xs text-[#555555]">
                 Aion Parfum · Protección de Datos Personales (LFPDPPP)
               </p>
             </div>
@@ -48,17 +48,17 @@ export function PrivacyPolicyModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar aviso de privacidad"
-            className="w-9 h-9 rounded-[8px] bg-white border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] hover:border-[#C5B9A7] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-[8px] bg-white border border-[#E5E5E5] text-[#555555] hover:text-[#161412] hover:border-[#BDBDBD] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Scrollable Legal Content */}
-        <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm text-[#5C564E] leading-relaxed">
-          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#EFE9DF]">
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm text-[#555555] leading-relaxed">
+          <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#EFEFEF]">
             <BrandLogo variant="light" className="h-8" />
-            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#7D766C]">
+            <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#737373]">
               Actualización · 2026
             </span>
           </div>
@@ -96,7 +96,7 @@ export function PrivacyPolicyModal({
                 públicamente).
               </li>
             </ul>
-            <p className="text-xs text-[#7D766C]">
+            <p className="text-xs text-[#737373]">
               No recabamos datos personales sensibles ni almacenamos números completos de tarjeta bancaria
               o códigos CVV en nuestros servidores.
             </p>
@@ -123,7 +123,7 @@ export function PrivacyPolicyModal({
               <Lock className="w-3.5 h-3.5" />
               <span>Pagos cifrados y transferencias</span>
             </div>
-            <p className="text-xs text-[#C5B9A7] leading-relaxed">
+            <p className="text-xs text-[#C5C5C5] leading-relaxed">
               Los pagos con tarjeta, Apple Pay, Google Pay y fichas OXXO se procesan directamente en la
               infraestructura certificada PCI-DSS de <strong className="text-white">Stripe</strong>. Tus
               datos de envío se comparten exclusivamente con las empresas de mensajería encargadas de
@@ -160,7 +160,7 @@ export function PrivacyPolicyModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 sm:px-6 py-4 border-t border-[#E6DFD5] bg-[#FAF8F4] flex flex-col sm:flex-row items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 border-t border-[#E5E5E5] bg-[#F7F7F7] flex flex-col sm:flex-row items-center justify-between gap-3">
           <a
             href={arcoUrl}
             target="_blank"

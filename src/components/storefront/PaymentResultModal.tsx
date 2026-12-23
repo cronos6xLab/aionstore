@@ -60,10 +60,10 @@ export function PaymentResultModal({
         onClick={onClose}
       >
         <div
-          className="bg-white w-full sm:max-w-md rounded-t-[18px] sm:rounded-[18px] border border-[#E6DFD5] shadow-boutique-modal overflow-hidden"
+          className="bg-white w-full sm:max-w-md rounded-t-[18px] sm:rounded-[18px] border border-[#E5E5E5] shadow-boutique-modal overflow-hidden"
           onClick={(e) => e.stopPropagation()}
         >
-          <div className="px-6 py-4 border-b border-[#E6DFD5] flex items-center justify-between">
+          <div className="px-6 py-4 border-b border-[#E5E5E5] flex items-center justify-between">
             <h3 className="font-serif text-2xl font-semibold text-[#161412]">
               Pago no completado
             </h3>
@@ -71,7 +71,7 @@ export function PaymentResultModal({
               type="button"
               onClick={onClose}
               aria-label="Cerrar"
-              className="w-8 h-8 rounded-[8px] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] flex items-center justify-center transition-colors cursor-pointer"
+              className="w-8 h-8 rounded-[8px] border border-[#E5E5E5] text-[#555555] hover:text-[#161412] flex items-center justify-center transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -84,7 +84,7 @@ export function PaymentResultModal({
               <p className="text-sm font-semibold text-[#161412] mb-1">
                 No se realizó ningún cargo a tu cuenta
               </p>
-              <p className="text-sm text-[#5C564E] leading-relaxed">
+              <p className="text-sm text-[#555555] leading-relaxed">
                 Tu carrito sigue guardado exactamente como lo dejaste para que puedas intentar el pago nuevamente cuando gustes.
               </p>
             </div>
@@ -100,7 +100,7 @@ export function PaymentResultModal({
                 href={supportUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[42px] py-2 px-4 bg-white border border-[#E6DFD5] text-[#161412] hover:border-[#C5B9A7] text-xs font-medium rounded-[8px] transition-colors flex items-center justify-center gap-1.5"
+                className="w-full min-h-[42px] py-2 px-4 bg-white border border-[#E5E5E5] text-[#161412] hover:border-[#BDBDBD] text-xs font-medium rounded-[8px] transition-colors flex items-center justify-center gap-1.5"
               >
                 <Headphones className="w-4 h-4 text-[#1F6B48]" />
                 <span>¿Tuviste un problema? Soporte WhatsApp</span>
@@ -141,15 +141,15 @@ export function PaymentResultModal({
       onClick={onClose}
     >
       <div
-        className="bg-white w-full sm:max-w-lg rounded-t-[18px] sm:rounded-[18px] max-h-[92dvh] flex flex-col overflow-hidden border border-[#E6DFD5] shadow-boutique-modal"
+        className="bg-white w-full sm:max-w-lg rounded-t-[18px] sm:rounded-[18px] max-h-[92dvh] flex flex-col overflow-hidden border border-[#E5E5E5] shadow-boutique-modal"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-6 py-4 border-b border-[#E6DFD5] flex items-center justify-between">
+        <div className="px-6 py-4 border-b border-[#E5E5E5] flex items-center justify-between">
           <div>
             <h3 className="font-serif text-2xl font-semibold text-[#161412] leading-tight">
               {isPaid ? '¡Gracias por tu compra!' : 'Pedido reservado'}
             </h3>
-            <p className="text-xs text-[#5C564E] mt-0.5">
+            <p className="text-xs text-[#555555] mt-0.5">
               {isPaid
                 ? 'Tu pago fue confirmado correctamente por Stripe'
                 : 'Completa tu pago en OXXO para iniciar la preparación'}
@@ -159,7 +159,7 @@ export function PaymentResultModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="w-8 h-8 rounded-[8px] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-[8px] border border-[#E5E5E5] text-[#555555] hover:text-[#161412] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -188,25 +188,25 @@ export function PaymentResultModal({
             <div className="font-mono text-2xl font-bold text-[#161412] mt-1">
               {session.folio}
             </div>
-            <div className="text-sm font-medium text-[#5C564E] mt-1 tabular-nums">
+            <div className="text-sm font-medium text-[#555555] mt-1 tabular-nums">
               Total: {formatMXN(session.amountTotal)} {session.currency}
             </div>
           </div>
 
           {session.shippingAddress && (
-            <div className="bg-[#FAF8F4] border border-[#E6DFD5] rounded-[12px] p-4 text-xs space-y-1">
+            <div className="bg-[#F7F7F7] border border-[#E5E5E5] rounded-[12px] p-4 text-xs space-y-1">
               <div className="text-[11px] font-semibold text-[#8C6A3B] tracking-[0.08em] uppercase">
                 Dirección de entrega registrada
               </div>
               {session.customerName && (
                 <div className="font-semibold text-[#161412] text-sm">{session.customerName}</div>
               )}
-              <p className="text-[#5C564E] leading-relaxed">{session.shippingAddress}</p>
+              <p className="text-[#555555] leading-relaxed">{session.shippingAddress}</p>
             </div>
           )}
 
           {customerAccessCode && (
-            <div className="bg-[#FAF8F4] border border-[#E6DFD5] rounded-[12px] p-4 space-y-3">
+            <div className="bg-[#F7F7F7] border border-[#E5E5E5] rounded-[12px] p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#8C6A3B] tracking-[0.08em] uppercase">
@@ -229,7 +229,7 @@ export function PaymentResultModal({
                       onNotify?.('Copia tu código manualmente');
                     }
                   }}
-                  className="px-3 py-2 bg-white border border-[#E6DFD5] hover:border-[#C5B9A7] text-[#161412] text-xs font-medium rounded-[8px] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="px-3 py-2 bg-white border border-[#E5E5E5] hover:border-[#BDBDBD] text-[#161412] text-xs font-medium rounded-[8px] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   {copiedCode ? (
                     <>
@@ -244,7 +244,7 @@ export function PaymentResultModal({
                   )}
                 </button>
               </div>
-              <p className="text-xs text-[#5C564E] leading-relaxed">
+              <p className="text-xs text-[#555555] leading-relaxed">
                 Guarda este código para consultar el estado y el historial de tus pedidos desde cualquier celular o navegador, sin crear cuenta ni contraseña.
               </p>
               {onOpenMyOrders && (
@@ -254,7 +254,7 @@ export function PaymentResultModal({
                     onClose();
                     onOpenMyOrders();
                   }}
-                  className="w-full min-h-[38px] py-2 px-3 bg-white border border-[#E6DFD5] hover:border-[#8C6A3B] text-[#161412] hover:text-[#8C6A3B] text-xs font-medium rounded-[8px] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full min-h-[38px] py-2 px-3 bg-white border border-[#E5E5E5] hover:border-[#8C6A3B] text-[#161412] hover:text-[#8C6A3B] text-xs font-medium rounded-[8px] transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <Package className="w-3.5 h-3.5" />
                   <span>Ver mi historial de pedidos</span>
@@ -283,7 +283,7 @@ export function PaymentResultModal({
                 <div className="font-semibold text-white">
                   Notificaciones de envío por WhatsApp
                 </div>
-                <p className="text-[#C5B9A7] mt-0.5 leading-relaxed">
+                <p className="text-[#C5C5C5] mt-0.5 leading-relaxed">
                   Activa nuestra línea de WhatsApp para recibir confirmación de preparación, tu número de guía de paquetería y soporte directo.
                 </p>
               </div>
@@ -304,7 +304,7 @@ export function PaymentResultModal({
               href={supportUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-medium text-[#5C564E] hover:text-[#161412] hover:underline inline-flex items-center gap-1.5"
+              className="text-xs font-medium text-[#555555] hover:text-[#161412] hover:underline inline-flex items-center gap-1.5"
             >
               <Headphones className="w-3.5 h-3.5 text-[#1F6B48]" />
               <span>¿Necesitas corregir un dato? Soporte WhatsApp</span>
@@ -312,7 +312,7 @@ export function PaymentResultModal({
             <button
               type="button"
               onClick={onClose}
-              className="w-full sm:w-auto min-h-[40px] px-5 py-2 bg-white border border-[#E6DFD5] hover:border-[#8C6A3B] text-xs font-semibold text-[#161412] rounded-[8px] transition-colors cursor-pointer"
+              className="w-full sm:w-auto min-h-[40px] px-5 py-2 bg-white border border-[#E5E5E5] hover:border-[#8C6A3B] text-xs font-semibold text-[#161412] rounded-[8px] transition-colors cursor-pointer"
             >
               Volver a la tienda
             </button>

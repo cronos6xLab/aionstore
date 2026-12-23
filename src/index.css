@@ -5,18 +5,18 @@
   --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Aion Parfum Boutique Luxury Tokens */
+  /* Aion Parfum Boutique Luxury Tokens — Pure White Canvas */
   --color-void-black: #161412;
-  --color-fog-white: #FAF8F4;
+  --color-fog-white: #FFFFFF;
   --color-pure-white: #FFFFFF;
-  --color-graphite: #5C564E;
-  --color-ash: #7D766C;
-  --color-hairline: #E6DFD5;
-  --color-mist: #F3EDE3;
-  --color-stone: #9D9488;
+  --color-graphite: #555555;
+  --color-ash: #737373;
+  --color-hairline: #E5E5E5;
+  --color-mist: #F5F5F5;
+  --color-stone: #8F8F8F;
   --color-obsidian-card: #1B1815;
   --color-dark-surface: #28231E;
-  --color-slate-mid: #746C62;
+  --color-slate-mid: #737373;
   --color-antique-gold: #8C6A3B;
   --color-champagne: #D4B47A;
   --color-sage: #1F6B48;
@@ -26,7 +26,7 @@
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #FAF8F4;
+    background-color: #FFFFFF;
     color: #161412;
   }
 
@@ -67,15 +67,10 @@
   }
 }
 
-/* Boutique Atelier Atmospheric Surfaces */
+/* Boutique Pure White Atmospheric Surface */
 .bg-atelier-halo,
 .bg-clerk-hero-halo {
-  background-image: radial-gradient(
-    140% 110% at 50% 0%,
-    rgba(212, 180, 122, 0.16) 0%,
-    rgba(140, 106, 59, 0.06) 45%,
-    rgba(250, 248, 244, 0) 85%
-  );
+  background-color: #FFFFFF;
 }
 
 .bg-atelier-dark-radial,
