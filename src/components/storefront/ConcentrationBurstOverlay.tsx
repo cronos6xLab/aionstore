@@ -63,9 +63,9 @@ const THEMES: Record<ConcentrationMeta['key'], ConcentrationTheme> = {
     spraySpread: 1.05,
   },
   '50': {
-    tagline: 'Esencia pura · Máxima fijación',
+    tagline: 'Esencia máxima · Máxima fijación',
     projection: 'Estela intensa · Presencia absoluta',
-    percentageLabel: '50% extracto puro',
+    percentageLabel: '50% concentración máxima',
     ringCount: 4,
     particleCount: 32,
     ringColor: 'rgba(251, 191, 36, 0.72)',
