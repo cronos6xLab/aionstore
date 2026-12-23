@@ -43,7 +43,6 @@ export function BodyCareSection({
         if (selectedFamily !== 'Todos' && a.familia !== selectedFamily) return false;
         if (!q) return true;
         return (
-          a.codigo.toLowerCase().includes(q) ||
           a.nombre.toLowerCase().includes(q) ||
           a.brand.toLowerCase().includes(q) ||
           a.familia.toLowerCase().includes(q)
@@ -188,8 +187,8 @@ export function BodyCareSection({
               {selectedAroma && (
                 <div className="flex items-center justify-between gap-3 bg-[#212126] text-white rounded-[12px] shadow-clerk-dark px-4 py-3">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-mono tracking-[0.06em] text-[#5de3ff]">
-                      {selectedAroma.codigo} · {selectedAroma.brand}
+                    <div className="text-[11px] font-medium text-[#5de3ff]">
+                      {selectedAroma.brand}
                     </div>
                     <div className="text-sm font-semibold truncate">{selectedAroma.nombre}</div>
                   </div>
@@ -209,7 +208,7 @@ export function BodyCareSection({
                   type="text"
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  placeholder="Buscar aroma por código, nombre o marca..."
+                  placeholder="Buscar aroma por nombre, casa o familia..."
                   className="w-full min-h-[42px] pl-9 pr-9 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
                 />
                 {search && (
@@ -266,7 +265,7 @@ export function BodyCareSection({
                             {a.nombre}
                           </div>
                           <div className="text-xs text-[#5e5f6e] truncate">
-                            <span className="font-mono text-[#6c47ff]">{a.codigo}</span> · {a.brand} · {a.familia}
+                            {a.brand} · {a.familia}
                           </div>
                         </div>
                         <span className="text-xs font-semibold text-[#6c47ff] shrink-0 inline-flex items-center gap-1">

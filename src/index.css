@@ -160,8 +160,143 @@
   animation-play-state: paused;
 }
 
+@keyframes conc-backdrop-lifecycle {
+  0% {
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes conc-card-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.9) translateY(10px);
+  }
+  16% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  84% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.96) translateY(-6px);
+  }
+}
+
+@keyframes conc-ring-expand {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.45);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(2.15);
+  }
+}
+
+@keyframes conc-particle-burst {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0) scale(0.35);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--tx, 0px), var(--ty, -40px), 0) scale(1.1);
+  }
+}
+
+@keyframes conc-core-pulse {
+  0% {
+    transform: scale(0.75);
+  }
+  35% {
+    transform: scale(1.08);
+  }
+  65% {
+    transform: scale(0.98);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes conc-bar-grow {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes conc-aura-breathe {
+  0% {
+    opacity: 0.35;
+    transform: scale(0.85);
+  }
+  45% {
+    opacity: 0.95;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+}
+
+.animate-conc-backdrop {
+  animation: conc-backdrop-lifecycle 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-conc-card {
+  animation: conc-card-pop 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-conc-ring {
+  animation: conc-ring-expand 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-conc-particle {
+  animation: conc-particle-burst 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-conc-core {
+  animation: conc-core-pulse 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-conc-bar {
+  animation: conc-bar-grow 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+}
+
+.animate-conc-aura {
+  animation: conc-aura-breathe 1.6s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-marquee {
+  .animate-marquee,
+  .animate-conc-ring,
+  .animate-conc-particle,
+  .animate-conc-core,
+  .animate-conc-aura {
     animation: none;
+  }
+  .animate-conc-backdrop,
+  .animate-conc-card,
+  .animate-conc-bar {
+    animation-duration: 0.15s;
   }
 }
