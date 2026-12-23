@@ -27,7 +27,7 @@ const THEMES: Record<ConcentrationMeta['key'], ConcentrationTheme> = {
   edp: {
     tagline: 'Bruma fresca y luminosa',
     projection: 'Estela sutil · Elegancia diaria',
-    percentageLabel: '20% concentración',
+    percentageLabel: '24% concentración',
     ringCount: 1,
     particleCount: 10,
     ringColor: 'rgba(232, 220, 198, 0.5)',

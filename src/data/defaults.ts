@@ -20,7 +20,7 @@ export const CONCENTRATIONS: ConcentrationMeta[] = [
   {
     key: 'edp',
     label: 'EDP',
-    desc: 'Eau de Parfum',
+    desc: 'Eau de Parfum 24%',
     intensity: 1,
     longevity: '6–8 h',
   },
