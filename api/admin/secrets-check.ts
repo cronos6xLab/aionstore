@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'http';
-import { handleAdminSecretsCheck } from '../../src/server/secretsCheckCore.js';
+import { handleAdminSecretsCheck } from '../../src/server/secretsCheckCore.ts';
 
 interface VercelRequest extends IncomingMessage {
   method?: string;
