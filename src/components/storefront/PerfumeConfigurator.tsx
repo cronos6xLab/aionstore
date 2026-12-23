@@ -324,7 +324,9 @@ export function PerfumeConfigurator({
   const reviewsAverage = useMemo(() => {
     if (approvedReviews.length === 0) return null;
     const sum = approvedReviews.reduce((acc, r) => acc + (r.rating || 5), 0);
-    return (sum / approvedReviews.length).toFixed(1);
+    const avg = sum / approvedReviews.length;
+    if (avg >= 5) return '5.0';
+    return (Math.floor(avg * 10) / 10).toFixed(1);
   }, [approvedReviews]);
 
   const handleSizeChange = (newSize: BottleSize) => {

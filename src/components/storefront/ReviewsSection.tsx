@@ -1,5 +1,14 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { CheckCircle2, Loader2, MessageSquarePlus, ShieldCheck, Star, X } from 'lucide-react';
+import {
+  CheckCircle2,
+  ChevronDown,
+  Loader2,
+  MessageSquarePlus,
+  Search,
+  ShieldCheck,
+  Star,
+  X,
+} from 'lucide-react';
 import { submitCustomerReview } from '../../lib/storeService';
 import type { Aroma, Review } from '../../types';
 
@@ -38,11 +47,44 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
 
+  const [reviewQuery, setReviewQuery] = useState('');
+  const [ratingFilter, setRatingFilter] = useState<'all' | 5 | 4>('all');
+  const [visibleCount, setVisibleCount] = useState(9);
+
   const averageRating = useMemo(() => {
     if (reviews.length === 0) return null;
     const sum = reviews.reduce((acc, r) => acc + (r.rating || 5), 0);
-    return (sum / reviews.length).toFixed(1);
+    const avg = sum / reviews.length;
+    if (avg >= 5) return '5.0';
+    return (Math.floor(avg * 10) / 10).toFixed(1);
   }, [reviews]);
+
+  const ratingCounts = useMemo(
+    () => ({
+      all: reviews.length,
+      five: reviews.filter((r) => r.rating === 5).length,
+      four: reviews.filter((r) => r.rating === 4).length,
+    }),
+    [reviews]
+  );
+
+  const filteredReviews = useMemo(() => {
+    const q = reviewQuery.trim().toLowerCase();
+    return reviews.filter((rev) => {
+      if (ratingFilter !== 'all' && rev.rating !== ratingFilter) return false;
+      if (!q) return true;
+      return (
+        rev.aromaName.toLowerCase().includes(q) ||
+        rev.authorName.toLowerCase().includes(q) ||
+        rev.comment.toLowerCase().includes(q)
+      );
+    });
+  }, [reviews, reviewQuery, ratingFilter]);
+
+  const displayedReviews = useMemo(
+    () => filteredReviews.slice(0, visibleCount),
+    [filteredReviews, visibleCount]
+  );
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -324,57 +366,175 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {reviews.map((rev) => (
-              <article
-                key={rev.id}
-                className="bg-[#1E1A16] bg-atelier-dark-radial rounded-[16px] shadow-boutique-dark p-6 flex flex-col justify-between gap-4"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-3">
-                    <div
-                      className="flex items-center gap-0.5"
-                      aria-label={`${rev.rating} de 5 estrellas`}
-                    >
-                      {[1, 2, 3, 4, 5].map((star) => (
-                        <Star
-                          key={star}
-                          className={`w-4 h-4 ${
-                            star <= rev.rating
-                              ? 'fill-[#D4B47A] text-[#D4B47A]'
-                              : 'text-[#3A332C]'
-                          }`}
-                        />
-                      ))}
-                    </div>
-                    <span className="text-[11px] text-[#8E8579] tabular-nums">
-                      {formatReviewDate(rev.createdAt)}
-                    </span>
-                  </div>
-
-                  <p className="text-sm text-[#EFEAE2] leading-relaxed">
-                    &ldquo;{rev.comment}&rdquo;
-                  </p>
+          <div className="space-y-6">
+            {/* Compact Filter & Search Bar */}
+            {reviews.length > 6 && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {(
+                    [
+                      { id: 'all' as const, label: `Todas (${ratingCounts.all})` },
+                      { id: 5 as const, label: `5 ★ (${ratingCounts.five})` },
+                      ...(ratingCounts.four > 0
+                        ? [{ id: 4 as const, label: `4 ★ (${ratingCounts.four})` }]
+                        : []),
+                    ] as const
+                  ).map((btn) => {
+                    const active = ratingFilter === btn.id;
+                    return (
+                      <button
+                        key={String(btn.id)}
+                        type="button"
+                        onClick={() => {
+                          setRatingFilter(btn.id);
+                          setVisibleCount(9);
+                        }}
+                        className={`min-h-[36px] px-3.5 py-1.5 rounded-[8px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#8C6A3B] text-white'
+                            : 'bg-white/[0.06] text-[#C5C5C5] hover:bg-white/[0.12] hover:text-white'
+                        }`}
+                      >
+                        {btn.label}
+                      </button>
+                    );
+                  })}
                 </div>
 
-                <div className="pt-4 border-t border-white/8 flex items-center justify-between gap-2 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-semibold text-white truncate">{rev.authorName}</div>
-                    {rev.aromaName && (
-                      <div className="text-xs text-[#A3A3A3] truncate mt-0.5">
-                        {rev.aromaName}
-                      </div>
-                    )}
-                  </div>
-                  {rev.verifiedPurchase && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#D4B47A] shrink-0">
-                      <ShieldCheck className="w-3.5 h-3.5" />
-                      <span>Verificada</span>
-                    </span>
+                <div className="relative w-full sm:w-72">
+                  <Search className="w-4 h-4 text-[#8F8F8F] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={reviewQuery}
+                    onChange={(e) => {
+                      setReviewQuery(e.target.value);
+                      setVisibleCount(9);
+                    }}
+                    placeholder="Buscar perfume o reseña..."
+                    className="w-full min-h-[38px] pl-9 pr-8 py-1.5 bg-white/[0.06] border border-white/10 rounded-[8px] text-base sm:text-xs text-white placeholder:text-[#8F8F8F] focus:outline-none focus:border-[#D4B47A] focus:bg-white/[0.09] transition-colors"
+                  />
+                  {reviewQuery && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReviewQuery('');
+                        setVisibleCount(9);
+                      }}
+                      aria-label="Limpiar búsqueda de reseñas"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 text-[#A3A3A3] hover:text-white cursor-pointer p-1"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   )}
                 </div>
-              </article>
-            ))}
+              </div>
+            )}
+
+            {displayedReviews.length === 0 ? (
+              <div className="bg-[#1E1A16] rounded-[16px] border border-white/10 p-8 text-center">
+                <p className="text-sm text-white font-medium">
+                  No encontramos reseñas que coincidan con &ldquo;{reviewQuery}&rdquo;.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReviewQuery('');
+                    setRatingFilter('all');
+                    setVisibleCount(9);
+                  }}
+                  className="mt-3 text-xs font-medium text-[#D4B47A] hover:underline cursor-pointer"
+                >
+                  Ver todas las reseñas
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                  {displayedReviews.map((rev) => (
+                    <article
+                      key={rev.id}
+                      className="bg-[#1E1A16] bg-atelier-dark-radial rounded-[16px] shadow-boutique-dark p-6 flex flex-col justify-between gap-4"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-3">
+                          <div
+                            className="flex items-center gap-0.5"
+                            aria-label={`${rev.rating} de 5 estrellas`}
+                          >
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <Star
+                                key={star}
+                                className={`w-4 h-4 ${
+                                  star <= rev.rating
+                                    ? 'fill-[#D4B47A] text-[#D4B47A]'
+                                    : 'text-[#3A332C]'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-[11px] text-[#8E8579] tabular-nums">
+                            {formatReviewDate(rev.createdAt)}
+                          </span>
+                        </div>
+
+                        <p className="text-sm text-[#EFEAE2] leading-relaxed whitespace-pre-line">
+                          &ldquo;{rev.comment}&rdquo;
+                        </p>
+                      </div>
+
+                      <div className="pt-4 border-t border-white/8 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <div className="font-semibold text-white truncate">{rev.authorName}</div>
+                          {rev.aromaName && (
+                            <div className="text-xs text-[#A3A3A3] truncate mt-0.5">
+                              {rev.aromaName}
+                            </div>
+                          )}
+                        </div>
+                        {rev.verifiedPurchase && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#D4B47A] shrink-0">
+                            <ShieldCheck className="w-3.5 h-3.5" />
+                            <span>Verificada</span>
+                          </span>
+                        )}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+
+                {/* Pagination Controls */}
+                {filteredReviews.length > 9 && (
+                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <span className="text-xs text-[#A3A3A3] tabular-nums">
+                      Mostrando {displayedReviews.length} de {filteredReviews.length} reseñas
+                    </span>
+                    <div className="flex items-center gap-2.5">
+                      {displayedReviews.length < filteredReviews.length && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount((c) => c + 12)}
+                          className="min-h-[40px] px-5 py-2 bg-[#2B251F] hover:bg-[#383028] border border-white/10 text-white text-xs sm:text-sm font-medium rounded-[8px] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                        >
+                          <span>
+                            Ver más reseñas ({filteredReviews.length - displayedReviews.length} restantes)
+                          </span>
+                          <ChevronDown className="w-4 h-4 text-[#D4B47A]" />
+                        </button>
+                      )}
+                      {visibleCount > 9 && (
+                        <button
+                          type="button"
+                          onClick={() => setVisibleCount(9)}
+                          className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#A3A3A3] hover:text-white cursor-pointer"
+                        >
+                          Ver menos
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
           </div>
         )}
       </div>

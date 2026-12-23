@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Headphones, Package, ShoppingBag, X } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
 import { BodyCareSection } from '../components/storefront/BodyCareSection';
@@ -15,6 +15,7 @@ import {
   DEFAULT_BOTTLES,
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
+import { getCommunitySeedReviews } from '../data/reviews';
 import { buildWhatsAppSupportUrl, getTotalCartUnits } from '../lib/pricing';
 import {
   getSavedCustomerAccessCode,
@@ -53,6 +54,23 @@ export default function StorefrontApp() {
   const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
   const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
   const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
+  const communitySeedReviews = useMemo(() => getCommunitySeedReviews(), []);
+  const allApprovedReviews = useMemo(() => {
+    const byId = new Map<string, Review>();
+    for (const r of communitySeedReviews) byId.set(r.id, r);
+    for (const r of approvedReviews) byId.set(r.id, r);
+    const toMs = (createdAt: Review['createdAt']) => {
+      if (!createdAt) return 0;
+      if (createdAt instanceof Date) return createdAt.getTime();
+      if (typeof createdAt === 'object' && 'seconds' in createdAt) {
+        return createdAt.seconds * 1000;
+      }
+      return 0;
+    };
+    return Array.from(byId.values()).sort(
+      (a, b) => toMs(b.createdAt) - toMs(a.createdAt)
+    );
+  }, [approvedReviews, communitySeedReviews]);
 
   const [cartItems, setCartItems] = useState<CartItem[]>(() => {
     try {
@@ -464,7 +482,7 @@ export default function StorefrontApp() {
             aromas={aromas}
             bottles={bottles}
             cartItems={cartItems}
-            approvedReviews={approvedReviews}
+            approvedReviews={allApprovedReviews}
             appliedCoupon={appliedCoupon}
             onApplyCoupon={handleApplyCoupon}
             onRemoveCoupon={() => {
@@ -488,7 +506,7 @@ export default function StorefrontApp() {
         )}
 
         <ReviewsSection
-          reviews={approvedReviews}
+          reviews={allApprovedReviews}
           aromas={aromas}
           onNotify={notify}
         />
