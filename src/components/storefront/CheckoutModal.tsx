@@ -10,6 +10,7 @@ import {
   Loader2,
   Lock,
   MapPin,
+  Receipt,
   RotateCcw,
   ShieldCheck,
   User,
@@ -90,7 +91,6 @@ type FieldKey =
   | 'postalCode'
   | 'city'
   | 'stateName'
-  | 'references'
   | 'customCode';
 
 function loadShippingDraft(): Partial<ShippingDraft> {
@@ -241,7 +241,12 @@ export function CheckoutModal({
 
   const validateForm = ():
     | { ok: true; customer: CustomerCheckoutInput }
-    | { ok: false; message: string; errors: Partial<Record<FieldKey, string>>; firstField: FieldKey } => {
+    | {
+        ok: false;
+        message: string;
+        errors: Partial<Record<FieldKey, string>>;
+        firstField: FieldKey;
+      } => {
     const errors: Partial<Record<FieldKey, string>> = {};
     const cleanName = customerName.trim();
     const cleanEmail = customerEmail.trim().toLowerCase();
@@ -288,9 +293,6 @@ export function CheckoutModal({
     if (shippingAddress.state.length < 2) {
       errors.stateName = 'Selecciona tu estado.';
     }
-    if (shippingAddress.references.length < 3) {
-      errors.references = 'Agrega referencias de fachada o entre calles para la paquetería.';
-    }
 
     const orderedKeys: FieldKey[] = [
       'customerName',
@@ -302,7 +304,6 @@ export function CheckoutModal({
       'postalCode',
       'city',
       'stateName',
-      'references',
     ];
     const firstField = orderedKeys.find((k) => Boolean(errors[k]));
     if (firstField) {
@@ -398,7 +399,7 @@ export function CheckoutModal({
 
       if (!isJson || !data) {
         setError(
-          `El servidor de pagos (/api/stripe) devolvió una respuesta no válida (HTTP ${resp.status}). Si desplegaste en Vercel, asegúrate de subir la carpeta /api y volver a desplegar con STRIPE_SECRET_KEY configurada.`
+          'No pudimos abrir la pasarela de pago en este momento. Intenta nuevamente en unos segundos o escríbenos por WhatsApp para ayudarte.'
         );
         return;
       }
@@ -407,7 +408,7 @@ export function CheckoutModal({
         setError(
           typeof data?.error === 'string' && data.error.trim()
             ? data.error
-            : `Stripe no pudo iniciar el cobro (HTTP ${resp.status}). Verifica tu configuración e inténtalo nuevamente.`
+            : 'No pudimos iniciar el cobro en este momento. Por favor intenta de nuevo o contáctanos por WhatsApp.'
         );
         return;
       }
@@ -520,44 +521,44 @@ export function CheckoutModal({
   };
 
   const inputClass =
-    'w-full min-h-[42px] px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-all';
+    'w-full min-h-[42px] px-3 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white transition-all';
 
   const getFieldClass = (key: FieldKey, extra = '') =>
     `${inputClass} ${
       fieldErrors[key]
-        ? 'border-[#dc2626] bg-[#fef2f2]/40 focus:border-[#dc2626] focus:ring-[#dc2626]/20'
+        ? 'border-[#b91c1c] bg-[#fef2f2]/40 focus:border-[#b91c1c] focus:ring-[#b91c1c]/20'
         : ''
     } ${extra}`;
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#131316]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#161412]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={handleCloseAll}
     >
       <div
-        className="bg-white w-full sm:max-w-2xl rounded-t-[16px] sm:rounded-[16px] max-h-[94dvh] flex flex-col overflow-hidden border border-[#d9d9de] shadow-clerk-modal"
+        className="bg-white w-full sm:max-w-2xl rounded-t-[18px] sm:rounded-[18px] max-h-[94dvh] flex flex-col overflow-hidden border border-[#E6DFD5] shadow-boutique-modal"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center">
-          <span className="w-10 h-1 rounded-full bg-[#d9d9de]" aria-hidden="true" />
+          <span className="w-10 h-1 rounded-full bg-[#D8CFC2]" aria-hidden="true" />
         </div>
 
-        <div className="px-5 sm:px-6 py-4 border-b border-[#d9d9de] flex items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#E6DFD5] flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-lg sm:text-xl font-semibold text-[#131316] tracking-[-0.015em]">
+            <h3 className="font-serif text-2xl font-semibold text-[#161412] leading-tight">
               {pendingStripeSession ? 'Completa tu pago en Stripe' : 'Datos de envío y pago'}
             </h3>
-            <p className="text-xs text-[#5e5f6e] mt-0.5">
+            <p className="text-xs text-[#5C564E] mt-0.5">
               {pendingStripeSession
                 ? `Pedido ${pendingStripeSession.folio} registrado · Pago cifrado con Stripe`
-                : 'Completa tu dirección exacta para garantizar la entrega sin errores.'}
+                : 'Completa tu dirección exacta para garantizar una entrega sin contratiempos.'}
             </p>
           </div>
           <button
             type="button"
             onClick={handleCloseAll}
             aria-label="Cerrar"
-            className="w-9 h-9 rounded-[6px] border border-[#d9d9de] text-[#5e5f6e] hover:text-[#131316] hover:border-[#9394a1] flex items-center justify-center transition-colors cursor-pointer shrink-0"
+            className="w-9 h-9 rounded-[8px] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] hover:border-[#C5B9A7] flex items-center justify-center transition-colors cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -565,22 +566,25 @@ export function CheckoutModal({
 
         {pendingStripeSession ? (
           <div className="p-6 overflow-y-auto space-y-5">
-            <div className="bg-[#212126] bg-clerk-dark-radial text-white rounded-[16px] shadow-clerk-dark p-6 text-center space-y-2">
-              <div className="w-11 h-11 rounded-[8px] bg-[#2f3037] shadow-clerk-dark-elevated text-[#5de3ff] flex items-center justify-center mx-auto">
+            <div className="bg-[#1B1815] bg-atelier-dark-radial text-white rounded-[16px] shadow-boutique-dark p-6 text-center space-y-2">
+              <div className="w-11 h-11 rounded-[10px] bg-[#2B251F] shadow-boutique-dark-elevated text-[#D4B47A] flex items-center justify-center mx-auto">
                 <Lock className="w-5 h-5" />
               </div>
-              <div className="font-mono text-[11px] font-medium text-[#5de3ff] tracking-[0.08em] uppercase">
+              <div className="font-mono text-[11px] font-medium text-[#D4B47A] tracking-[0.08em] uppercase">
                 Folio reservado · {pendingStripeSession.folio}
               </div>
               <div className="text-4xl font-bold text-white tabular-nums tracking-[-0.03em]">
                 {formatMXN(pendingStripeSession.total)}
               </div>
-              <p className="text-xs text-[#9394a1] max-w-md mx-auto leading-relaxed">
-                Envío a: <span className="font-medium text-white">{pendingStripeSession.addressLine}</span>
+              <p className="text-xs text-[#C5B9A7] max-w-md mx-auto leading-relaxed">
+                Envío a:{' '}
+                <span className="font-medium text-white">
+                  {pendingStripeSession.addressLine}
+                </span>
               </p>
               {pendingStripeSession.customerAccessCode && (
-                <div className="pt-2 mt-2 border-t border-white/10 inline-flex items-center gap-2 text-xs text-[#9394a1]">
-                  <KeyRound className="w-3.5 h-3.5 text-[#5de3ff]" />
+                <div className="pt-2 mt-2 border-t border-white/10 inline-flex items-center gap-2 text-xs text-[#C5B9A7]">
+                  <KeyRound className="w-3.5 h-3.5 text-[#D4B47A]" />
                   <span>Código para ver tus pedidos:</span>
                   <span className="font-mono font-semibold text-white">
                     {pendingStripeSession.customerAccessCode}
@@ -600,7 +604,7 @@ export function CheckoutModal({
                 href={pendingStripeSession.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[44px] py-3 px-5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet transition-colors flex items-center justify-center gap-2"
+                className="w-full min-h-[46px] py-3 px-5 bg-[#8C6A3B] hover:bg-[#74562E] text-white text-sm font-medium rounded-[8px] shadow-boutique-gold transition-colors flex items-center justify-center gap-2"
               >
                 <CreditCard className="w-4 h-4" />
                 <span>Abrir pasarela segura de Stripe</span>
@@ -611,16 +615,16 @@ export function CheckoutModal({
                 type="button"
                 disabled={verifying}
                 onClick={handleVerifyInlineSession}
-                className="w-full min-h-[44px] py-2.5 px-4 bg-white border border-[#d9d9de] hover:border-[#9394a1] text-[#131316] text-sm font-medium rounded-[6px] shadow-clerk-outline transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                className="w-full min-h-[44px] py-2.5 px-4 bg-white border border-[#E6DFD5] hover:border-[#C5B9A7] text-[#161412] text-sm font-medium rounded-[8px] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {verifying ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin text-[#6c47ff]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#8C6A3B]" />
                     <span>Verificando pago en Stripe...</span>
                   </>
                 ) : (
                   <>
-                    <CheckCircle2 className="w-4 h-4 text-[#6c47ff]" />
+                    <CheckCircle2 className="w-4 h-4 text-[#8C6A3B]" />
                     <span>Ya realicé mi pago · Confirmar pedido</span>
                   </>
                 )}
@@ -633,9 +637,9 @@ export function CheckoutModal({
                 )}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[40px] py-2 px-4 bg-[#f7f7f8] border border-[#d9d9de] text-[#5e5f6e] hover:text-[#131316] text-xs font-medium rounded-[6px] transition-colors flex items-center justify-center gap-1.5"
+                className="w-full min-h-[40px] py-2 px-4 bg-[#FAF8F4] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] text-xs font-medium rounded-[8px] transition-colors flex items-center justify-center gap-1.5"
               >
-                <Headphones className="w-4 h-4 text-[#15803d]" />
+                <Headphones className="w-4 h-4 text-[#1F6B48]" />
                 <span>¿Necesitas ayuda? Soporte por WhatsApp</span>
               </a>
             </div>
@@ -644,13 +648,13 @@ export function CheckoutModal({
           <form onSubmit={handleSubmit} noValidate className="flex flex-col flex-1 overflow-hidden">
             <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
               {/* Collapsible Order Summary on Mobile, Always Open on Desktop */}
-              <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] overflow-hidden text-xs">
+              <div className="bg-[#FAF8F4] border border-[#E6DFD5] rounded-[12px] overflow-hidden text-xs">
                 <button
                   type="button"
                   onClick={() => setSummaryOpen((v) => !v)}
                   className="sm:hidden w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer"
                 >
-                  <span className="inline-flex items-center gap-1.5 text-[#5e5f6e]">
+                  <span className="inline-flex items-center gap-1.5 text-[#5C564E]">
                     <span>
                       {totalUnits} {totalUnits === 1 ? 'unidad' : 'unidades'} ·{' '}
                       {totals.freeShipping
@@ -663,7 +667,7 @@ export function CheckoutModal({
                       <ChevronDown className="w-3.5 h-3.5" />
                     )}
                   </span>
-                  <span className="text-lg font-bold text-[#131316] tabular-nums">
+                  <span className="text-lg font-bold text-[#161412] tabular-nums">
                     {formatMXN(totals.total)}
                   </span>
                 </button>
@@ -671,37 +675,37 @@ export function CheckoutModal({
                 <div
                   className={`${
                     summaryOpen ? 'block' : 'hidden'
-                  } sm:block p-4 pt-3 sm:pt-4 border-t sm:border-t-0 border-[#d9d9de] space-y-2`}
+                  } sm:block p-4 pt-3 sm:pt-4 border-t sm:border-t-0 border-[#E6DFD5] space-y-2`}
                 >
                   {items.map((item) => (
                     <div key={item.id} className="flex justify-between gap-3">
-                      <span className="text-[#131316] truncate">
+                      <span className="text-[#161412] truncate">
                         {item.type === 'individual'
                           ? `${item.aromaNombre} ×${item.quantity}`
                           : item.type === 'promo'
                           ? `Paquete ${item.required}×${item.payFor} (${item.volume})`
                           : `${item.productName} (${item.aromaNombre}) ×${item.quantity}`}
                       </span>
-                      <span className="font-mono text-[#131316] font-medium tabular-nums shrink-0">
+                      <span className="text-[#161412] font-medium tabular-nums shrink-0">
                         {formatMXN(item.total)}
                       </span>
                     </div>
                   ))}
                   {totals.discount > 0 && (
-                    <div className="flex justify-between text-[#15803d] font-medium pt-1 border-t border-[#d9d9de]">
+                    <div className="flex justify-between text-[#1F6B48] font-medium pt-1 border-t border-[#E6DFD5]">
                       <span>Cupón {appliedCoupon?.code}</span>
-                      <span className="font-mono tabular-nums">-{formatMXN(totals.discount)}</span>
+                      <span className="tabular-nums">-{formatMXN(totals.discount)}</span>
                     </div>
                   )}
-                  <div className="flex justify-between text-[#5e5f6e]">
+                  <div className="flex justify-between text-[#5C564E]">
                     <span>Envío a domicilio</span>
-                    <span className="font-mono tabular-nums text-[#131316] font-medium">
+                    <span className="tabular-nums text-[#161412] font-medium">
                       {totals.freeShipping ? 'GRATIS' : formatMXN(totals.shippingCost)}
                     </span>
                   </div>
-                  <div className="hidden sm:flex justify-between items-baseline pt-2 border-t border-[#d9d9de] font-semibold text-[#131316]">
+                  <div className="hidden sm:flex justify-between items-baseline pt-2 border-t border-[#E6DFD5] font-semibold text-[#161412]">
                     <span>Total a pagar</span>
-                    <span className="text-2xl font-bold tabular-nums tracking-[-0.025em]">
+                    <span className="text-2xl font-bold tabular-nums tracking-[-0.02em]">
                       {formatMXN(totals.total)}
                     </span>
                   </div>
@@ -711,15 +715,15 @@ export function CheckoutModal({
               {/* Section 1: Contact Details */}
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#6c47ff]">
+                  <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[#8C6A3B]">
                     <User className="w-3.5 h-3.5" />
-                    <span>1. Datos de contacto y notificaciones</span>
+                    <span>1. Datos de contacto</span>
                   </div>
                   {hasSavedDraftData && (
                     <button
                       type="button"
                       onClick={handleClearDraft}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#747686] hover:text-[#131316] cursor-pointer"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-[#7D766C] hover:text-[#161412] cursor-pointer"
                     >
                       <RotateCcw className="w-3 h-3" />
                       <span>Limpiar datos guardados</span>
@@ -731,7 +735,7 @@ export function CheckoutModal({
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="checkout-field-customerName"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Nombre completo de quien recibe *
                     </label>
@@ -759,7 +763,7 @@ export function CheckoutModal({
                   <div>
                     <label
                       htmlFor="checkout-field-customerEmail"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Correo electrónico *
                     </label>
@@ -783,8 +787,8 @@ export function CheckoutModal({
                     {fieldErrors.customerEmail ? (
                       <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.customerEmail}</p>
                     ) : (
-                      <span className="text-[11px] text-[#747686] mt-1 block">
-                        Para tu recibo oficial de Stripe
+                      <span className="text-[11px] text-[#7D766C] mt-1 block">
+                        Para tu recibo oficial de pago
                       </span>
                     )}
                   </div>
@@ -792,7 +796,7 @@ export function CheckoutModal({
                   <div>
                     <label
                       htmlFor="checkout-field-customerPhone"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Teléfono / WhatsApp (10 dígitos) *
                     </label>
@@ -816,7 +820,7 @@ export function CheckoutModal({
                     {fieldErrors.customerPhone ? (
                       <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.customerPhone}</p>
                     ) : (
-                      <span className="text-[11px] text-[#747686] mt-1 block">
+                      <span className="text-[11px] text-[#7D766C] mt-1 block">
                         Para paquetería y avisos por WhatsApp
                       </span>
                     )}
@@ -824,18 +828,18 @@ export function CheckoutModal({
                 </div>
               </div>
 
-              {/* Section 2: Full Structured Shipping Address */}
-              <div className="space-y-3 pt-4 border-t border-[#eeeef0]">
-                <div className="flex items-center gap-2 text-xs font-semibold text-[#6c47ff]">
+              {/* Section 2: Structured Shipping Address */}
+              <div className="space-y-3 pt-4 border-t border-[#EFE9DF]">
+                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-[#8C6A3B]">
                   <MapPin className="w-3.5 h-3.5" />
-                  <span>2. Dirección de entrega completa</span>
+                  <span>2. Dirección de entrega</span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-6 gap-3">
                   <div className="sm:col-span-6">
                     <label
                       htmlFor="checkout-field-street"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Calle *
                     </label>
@@ -863,7 +867,7 @@ export function CheckoutModal({
                   <div className="sm:col-span-3">
                     <label
                       htmlFor="checkout-field-exteriorNumber"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Núm. exterior *
                     </label>
@@ -883,12 +887,14 @@ export function CheckoutModal({
                       className={getFieldClass('exteriorNumber')}
                     />
                     {fieldErrors.exteriorNumber && (
-                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.exteriorNumber}</p>
+                      <p className="text-[11px] text-[#b91c1c] mt-1">
+                        {fieldErrors.exteriorNumber}
+                      </p>
                     )}
                   </div>
 
                   <div className="sm:col-span-3">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label className="block text-xs font-medium text-[#161412] mb-1">
                       Núm. interior / Depto (opcional)
                     </label>
                     <input
@@ -906,7 +912,7 @@ export function CheckoutModal({
                   <div className="sm:col-span-4">
                     <label
                       htmlFor="checkout-field-neighborhood"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Colonia / Fraccionamiento *
                     </label>
@@ -933,7 +939,7 @@ export function CheckoutModal({
                   <div className="sm:col-span-2">
                     <label
                       htmlFor="checkout-field-postalCode"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Código Postal *
                     </label>
@@ -962,7 +968,7 @@ export function CheckoutModal({
                   <div className="sm:col-span-3">
                     <label
                       htmlFor="checkout-field-city"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Ciudad / Municipio *
                     </label>
@@ -990,7 +996,7 @@ export function CheckoutModal({
                   <div className="sm:col-span-3">
                     <label
                       htmlFor="checkout-field-stateName"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Estado *
                     </label>
@@ -1021,32 +1027,24 @@ export function CheckoutModal({
                   <div className="sm:col-span-6">
                     <label
                       htmlFor="checkout-field-references"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
-                      Referencias del domicilio (entre calles, fachada, horario) *
+                      Referencias del domicilio (opcional)
                     </label>
                     <input
                       id="checkout-field-references"
                       type="text"
-                      required
                       enterKeyHint="next"
                       maxLength={300}
                       value={references}
-                      onChange={(e) => {
-                        setReferences(e.target.value);
-                        clearFieldError('references');
-                      }}
+                      onChange={(e) => setReferences(e.target.value)}
                       placeholder="Ej. Casa color crema, reja negra, entre calle Hidalgo y Allende"
-                      aria-invalid={Boolean(fieldErrors.references)}
-                      className={getFieldClass('references')}
+                      className={inputClass}
                     />
-                    {fieldErrors.references && (
-                      <p className="text-[11px] text-[#b91c1c] mt-1">{fieldErrors.references}</p>
-                    )}
                   </div>
 
                   <div className="sm:col-span-6">
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label className="block text-xs font-medium text-[#161412] mb-1">
                       Notas adicionales del pedido (opcional)
                     </label>
                     <textarea
@@ -1055,17 +1053,17 @@ export function CheckoutModal({
                       value={customerNotes}
                       onChange={(e) => setCustomerNotes(e.target.value)}
                       placeholder="Indicaciones especiales, aroma alternativo o mensaje de regalo..."
-                      className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white transition-all resize-none"
+                      className="w-full px-3 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white transition-all resize-none"
                     />
                   </div>
                 </div>
               </div>
 
               {/* Section 3: Passwordless Customer Access Code */}
-              <div className="bg-[#f7f7f8] border border-[#d9d9de] rounded-[12px] p-4 space-y-2.5">
+              <div className="bg-[#FAF8F4] border border-[#E6DFD5] rounded-[12px] p-4 space-y-2.5">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-[#131316]">
-                    <KeyRound className="w-3.5 h-3.5 text-[#6c47ff] shrink-0" />
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#161412]">
+                    <KeyRound className="w-3.5 h-3.5 text-[#8C6A3B] shrink-0" />
                     <span>Código personal para tu historial de pedidos</span>
                   </div>
                   <button
@@ -1075,7 +1073,7 @@ export function CheckoutModal({
                       setError('');
                       clearFieldError('customCode');
                     }}
-                    className="text-xs font-medium text-[#6c47ff] hover:underline cursor-pointer"
+                    className="text-xs font-medium text-[#8C6A3B] hover:underline cursor-pointer"
                   >
                     {useCustomCode
                       ? 'Usar código automático'
@@ -1109,20 +1107,20 @@ export function CheckoutModal({
                     {fieldErrors.customCode && (
                       <p className="text-[11px] text-[#b91c1c]">{fieldErrors.customCode}</p>
                     )}
-                    <p className="text-[11px] text-[#5e5f6e] leading-relaxed">
+                    <p className="text-[11px] text-[#5C564E] leading-relaxed">
                       Ingresa el código de otro dispositivo para guardar este pedido junto a tu historial anterior.
                     </p>
                   </div>
                 ) : customerAccessCode ? (
-                  <p className="text-xs text-[#5e5f6e] leading-relaxed">
+                  <p className="text-xs text-[#5C564E] leading-relaxed">
                     Este pedido se vinculará automáticamente a tu código{' '}
-                    <span className="font-mono font-semibold text-[#131316] bg-white px-1.5 py-0.5 rounded-[4px] border border-[#d9d9de]">
+                    <span className="font-mono font-semibold text-[#161412] bg-white px-1.5 py-0.5 rounded-[5px] border border-[#E6DFD5]">
                       {customerAccessCode}
                     </span>{' '}
                     para que puedas consultarlo desde cualquier dispositivo sin iniciar sesión.
                   </p>
                 ) : (
-                  <p className="text-xs text-[#5e5f6e] leading-relaxed">
+                  <p className="text-xs text-[#5C564E] leading-relaxed">
                     Al continuar generaremos un código personal único (sin correo ni contraseña) para que puedas consultar tus pedidos desde cualquier celular o navegador.
                   </p>
                 )}
@@ -1135,34 +1133,49 @@ export function CheckoutModal({
               )}
             </div>
 
-            <div className="px-5 sm:px-6 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#d9d9de] bg-[#f7f7f8] space-y-2.5">
+            <div className="px-5 sm:px-6 pt-3.5 pb-[max(1rem,env(safe-area-inset-bottom))] border-t border-[#E6DFD5] bg-[#FAF8F4] space-y-2.5">
+              {/* Accepted Payment Methods Strip */}
+              <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-[11px] font-medium text-[#5C564E]">
+                <span className="inline-flex items-center gap-1 text-[#161412]">
+                  <CreditCard className="w-3.5 h-3.5 text-[#8C6A3B]" />
+                  <span>Tarjeta crédito / débito</span>
+                </span>
+                <span className="text-[#D8CFC2]" aria-hidden="true">·</span>
+                <span>Apple Pay / Google Pay</span>
+                <span className="text-[#D8CFC2]" aria-hidden="true">·</span>
+                <span className="inline-flex items-center gap-1 text-[#161412]">
+                  <Receipt className="w-3.5 h-3.5 text-[#8C6A3B]" />
+                  <span>Efectivo OXXO</span>
+                </span>
+              </div>
+
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[44px] py-3 px-5 bg-[#6c47ff] hover:bg-[#5b38eb] active:scale-[0.99] disabled:opacity-60 text-white text-sm font-medium rounded-[6px] shadow-clerk-violet transition-all flex items-center justify-center gap-2 cursor-pointer"
+                className="w-full min-h-[46px] py-3 px-5 bg-[#161412] hover:bg-[#2B2621] active:scale-[0.99] disabled:opacity-60 text-white text-sm font-medium rounded-[8px] shadow-boutique-card transition-all flex items-center justify-center gap-2 cursor-pointer"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#D4B47A]" />
                     <span>Conectando con Stripe...</span>
                   </>
                 ) : (
                   <>
-                    <Lock className="w-4 h-4" />
+                    <Lock className="w-4 h-4 text-[#D4B47A]" />
                     <span>Pagar de forma segura · {formatMXN(totals.total)}</span>
                   </>
                 )}
               </button>
 
-              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5e5f6e]">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#5C564E]">
                 <span className="inline-flex items-center gap-1.5">
-                  <ShieldCheck className="w-4 h-4 text-[#6c47ff] shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-[#8C6A3B] shrink-0" />
                   <span>
                     Pago cifrado con Stripe ·{' '}
                     <button
                       type="button"
                       onClick={onOpenPrivacy}
-                      className="text-[#131316] underline hover:text-[#6c47ff] cursor-pointer"
+                      className="text-[#161412] underline hover:text-[#8C6A3B] cursor-pointer"
                     >
                       Aviso de Privacidad
                     </button>
@@ -1172,9 +1185,9 @@ export function CheckoutModal({
                   href={supportUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-[#131316] hover:text-[#6c47ff] font-medium"
+                  className="inline-flex items-center gap-1.5 text-[#161412] hover:text-[#8C6A3B] font-medium"
                 >
-                  <Headphones className="w-3.5 h-3.5 text-[#15803d]" />
+                  <Headphones className="w-3.5 h-3.5 text-[#1F6B48]" />
                   <span>Soporte por WhatsApp</span>
                 </a>
               </div>

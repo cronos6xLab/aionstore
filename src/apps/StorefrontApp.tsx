@@ -202,6 +202,19 @@ export default function StorefrontApp() {
     );
   };
 
+  const handleOpenBodyCare = () => {
+    setTab('cuerpo');
+    setCartOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleScrollToReviews = () => {
+    const el = document.getElementById('resenas');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   const handleApplyCoupon = async (
     rawCode: string
   ): Promise<{ ok: boolean; message: string }> => {
@@ -296,17 +309,20 @@ export default function StorefrontApp() {
   const whatsappSupportUrl = buildWhatsAppSupportUrl(config.whatsappNumber);
 
   return (
-    <div className="min-h-screen bg-[#f7f7f8] text-[#131316] flex flex-col">
-      {/* Clerk Void Black Announcement Banner */}
+    <div className="min-h-screen bg-[#FAF8F4] text-[#161412] flex flex-col">
+      {/* Slim Obsidian Announcement Ribbon */}
       {showAnnouncement && config.announcements.length > 0 && (
-        <div className="bg-[#131316] text-white h-8 sm:h-9 flex items-center relative overflow-hidden">
+        <div className="bg-[#161412] text-[#F4EFE7] h-8 flex items-center relative overflow-hidden">
           <div className="flex-1 overflow-hidden pr-9">
-            <div className="animate-marquee text-[13px] font-medium">
+            <div className="animate-marquee text-xs font-medium tracking-[0.02em]">
               {[...config.announcements, ...config.announcements].map((text, idx) => (
-                <span key={idx} className="whitespace-nowrap px-8 sm:px-10 inline-flex items-center gap-5 sm:gap-6">
+                <span
+                  key={idx}
+                  className="whitespace-nowrap px-8 sm:px-10 inline-flex items-center gap-5 sm:gap-6"
+                >
                   <span>{text}</span>
-                  <span className="text-[#747686]" aria-hidden="true">
-                    ·
+                  <span className="text-[#D4B47A]" aria-hidden="true">
+                    ✦
                   </span>
                 </span>
               ))}
@@ -316,35 +332,38 @@ export default function StorefrontApp() {
             type="button"
             onClick={() => setShowAnnouncement(false)}
             aria-label="Cerrar aviso"
-            className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#9394a1] hover:text-white cursor-pointer"
+            className="absolute right-1 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#A9A094] hover:text-white cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
       )}
 
-      {/* Clerk 3-Zone Sticky Navigation */}
-      <header className="sticky top-0 z-30 bg-[#f7f7f8]/90 backdrop-blur-md border-b border-[#d9d9de]/70">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-[68px] flex items-center justify-between gap-6 sm:gap-8">
-          {/* Zone 1: Real AION PARFUM Brand Logo */}
+      {/* Clean 3-Zone Boutique Sticky Navigation */}
+      <header className="sticky top-0 z-30 bg-[#FAF8F4]/92 backdrop-blur-md border-b border-[#E6DFD5]">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-[68px] flex items-center justify-between gap-4 sm:gap-8">
+          {/* Zone 1: Brand Logo */}
           <button
             type="button"
-            onClick={() => setTab('perfumes')}
+            onClick={() => {
+              setTab('perfumes');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             aria-label="Aion Parfum Inicio"
-            className="inline-flex items-center whitespace-nowrap shrink-0 cursor-pointer min-h-[44px] py-1"
+            className="inline-flex items-center whitespace-nowrap shrink-0 cursor-pointer min-h-[42px] py-1"
           >
-            <BrandLogo variant="light" className="h-9 sm:h-10" />
+            <BrandLogo variant="light" className="h-8 sm:h-10" />
           </button>
 
-          {/* Zone 2: Clean Ghost Nav Links */}
-          <nav className="hidden md:flex items-center gap-2 text-sm font-medium text-[#5e5f6e]">
+          {/* Zone 2: Focused 4-Link Boutique Nav */}
+          <nav className="hidden md:flex items-center gap-1.5 text-sm font-medium text-[#5C564E]">
             <button
               type="button"
               onClick={() => setTab('perfumes')}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === 'perfumes'
-                  ? 'bg-[#eeeef0] text-[#131316]'
-                  : 'hover:bg-[#eeeef0]/70 hover:text-[#131316]'
+                  ? 'bg-[#EFE9DF] text-[#161412] font-semibold'
+                  : 'hover:bg-[#F3EDE3] hover:text-[#161412]'
               }`}
             >
               Perfumes
@@ -352,55 +371,42 @@ export default function StorefrontApp() {
             <button
               type="button"
               onClick={() => setTab('cuerpo')}
-              className={`px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+              className={`px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === 'cuerpo'
-                  ? 'bg-[#eeeef0] text-[#131316]'
-                  : 'hover:bg-[#eeeef0]/70 hover:text-[#131316]'
+                  ? 'bg-[#EFE9DF] text-[#161412] font-semibold'
+                  : 'hover:bg-[#F3EDE3] hover:text-[#161412]'
               }`}
             >
               Cuidado Corporal
             </button>
-            <a
-              href="#resenas"
-              className="px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 hover:bg-[#eeeef0]/70 hover:text-[#131316] transition-colors cursor-pointer"
+            <button
+              type="button"
+              onClick={handleScrollToReviews}
+              className="px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 hover:bg-[#F3EDE3] hover:text-[#161412] transition-colors cursor-pointer"
             >
               Reseñas
-            </a>
+            </button>
             <button
               type="button"
               onClick={() => setMyOrdersOpen(true)}
-              className="px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 hover:bg-[#eeeef0]/70 hover:text-[#131316] transition-colors cursor-pointer inline-flex items-center gap-1.5"
+              className="px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 hover:bg-[#F3EDE3] hover:text-[#161412] transition-colors cursor-pointer inline-flex items-center gap-1.5"
             >
-              <Package className="w-3.5 h-3.5 text-[#6c47ff]" />
+              <Package className="w-3.5 h-3.5 text-[#8C6A3B]" />
               <span>Mis pedidos</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setInfoModal('availability')}
-              className="px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 hover:bg-[#eeeef0]/70 hover:text-[#131316] transition-colors cursor-pointer"
-            >
-              Disponibilidad
-            </button>
-            <button
-              type="button"
-              onClick={() => setPrivacyOpen(true)}
-              className="px-3 py-1.5 rounded-[6px] whitespace-nowrap shrink-0 hover:bg-[#eeeef0]/70 hover:text-[#131316] transition-colors cursor-pointer"
-            >
-              Privacidad
             </button>
           </nav>
 
-          {/* Zone 3: Single Primary Electric Violet CTA */}
-          <div className="flex items-center shrink-0">
+          {/* Zone 3: Single Obsidian Cart CTA */}
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => setCartOpen(true)}
               aria-label={`Abrir carrito (${totalCartUnits} ${totalCartUnits === 1 ? 'unidad' : 'unidades'})`}
-              className="min-h-[38px] px-3.5 py-2 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet active:scale-[0.98] transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+              className="min-h-[38px] px-3.5 py-2 bg-[#161412] hover:bg-[#2B2621] text-white text-sm font-medium rounded-[8px] shadow-boutique-card active:scale-[0.98] transition-all inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <ShoppingBag className="w-4 h-4 shrink-0" />
+              <ShoppingBag className="w-4 h-4 text-[#D4B47A] shrink-0" />
               <span>Carrito</span>
-              <span className="font-mono text-xs tabular-nums bg-white/15 px-1.5 py-0.5 rounded-[4px]">
+              <span className="text-xs font-semibold tabular-nums bg-white/15 text-[#F6EBDC] px-1.5 py-0.5 rounded-[5px]">
                 {totalCartUnits}
               </span>
             </button>
@@ -408,16 +414,16 @@ export default function StorefrontApp() {
         </div>
       </header>
 
-      {/* Mobile Category Switcher */}
-      <div className="md:hidden bg-[#f7f7f8] px-4 pt-2 pb-3 border-b border-[#eeeef0]">
-        <div className="grid grid-cols-4 gap-1 p-1 bg-white rounded-[8px] shadow-clerk-card">
+      {/* Compact Mobile Category Switcher */}
+      <div className="md:hidden bg-[#FAF8F4] px-4 py-2 border-b border-[#E6DFD5]">
+        <div className="grid grid-cols-4 gap-1 p-1 bg-white rounded-[10px] border border-[#E6DFD5]">
           <button
             type="button"
             onClick={() => setTab('perfumes')}
-            className={`min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'perfumes'
-                ? 'bg-[#6c47ff] text-white shadow-clerk-violet'
-                : 'text-[#5e5f6e] hover:bg-[#f7f7f8]'
+                ? 'bg-[#161412] text-white'
+                : 'text-[#5C564E] hover:bg-[#FAF8F4]'
             }`}
           >
             Perfumes
@@ -425,26 +431,27 @@ export default function StorefrontApp() {
           <button
             type="button"
             onClick={() => setTab('cuerpo')}
-            className={`min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            className={`min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'cuerpo'
-                ? 'bg-[#6c47ff] text-white shadow-clerk-violet'
-                : 'text-[#5e5f6e] hover:bg-[#f7f7f8]'
+                ? 'bg-[#161412] text-white'
+                : 'text-[#5C564E] hover:bg-[#FAF8F4]'
             }`}
           >
             Corporal
           </button>
-          <a
-            href="#resenas"
-            className="min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium text-[#5e5f6e] hover:bg-[#f7f7f8] flex items-center justify-center whitespace-nowrap"
+          <button
+            type="button"
+            onClick={handleScrollToReviews}
+            className="min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium text-[#5C564E] hover:bg-[#FAF8F4] flex items-center justify-center whitespace-nowrap cursor-pointer"
           >
             Reseñas
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => setMyOrdersOpen(true)}
-            className="min-h-[38px] px-2 py-1.5 rounded-[6px] text-xs font-medium text-[#131316] hover:bg-[#f7f7f8] inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+            className="min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium text-[#161412] hover:bg-[#FAF8F4] inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
           >
-            <Package className="w-3.5 h-3.5 text-[#6c47ff] shrink-0" />
+            <Package className="w-3.5 h-3.5 text-[#8C6A3B] shrink-0" />
             <span>Pedidos</span>
           </button>
         </div>
@@ -457,6 +464,7 @@ export default function StorefrontApp() {
             aromas={aromas}
             bottles={bottles}
             cartItems={cartItems}
+            approvedReviews={approvedReviews}
             appliedCoupon={appliedCoupon}
             onApplyCoupon={handleApplyCoupon}
             onRemoveCoupon={() => {
@@ -464,6 +472,7 @@ export default function StorefrontApp() {
               notify('Código eliminado');
             }}
             onAddToCart={handleAddToCart}
+            onOpenBodyCare={handleOpenBodyCare}
             onOpenAvailabilityInfo={() => setInfoModal('availability')}
             onNotify={notify}
           />
@@ -485,50 +494,52 @@ export default function StorefrontApp() {
         />
       </main>
 
-      {/* Quiet Light Footer with Logo & Privacy Notice */}
-      <footer className="border-t border-[#d9d9de] bg-[#f7f7f8] py-10 px-4 sm:px-6 lg:px-8 mt-auto mb-16 lg:mb-0">
-        <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-5 text-sm text-[#5e5f6e]">
+      {/* Quiet Boutique Footer */}
+      <footer className="border-t border-[#E6DFD5] bg-[#FAF8F4] py-10 px-4 sm:px-6 lg:px-8 mt-auto mb-16 lg:mb-0">
+        <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-5 text-sm text-[#5C564E]">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-2">
             <BrandLogo variant="light" className="h-8" />
-            <span className="text-[#d9d9de]" aria-hidden="true">|</span>
-            <span className="text-xs text-[#747686]">Alta Concentración · Perfumería Boutique</span>
+            <span className="text-[#D8CFC2]" aria-hidden="true">|</span>
+            <span className="text-xs text-[#7D766C] tracking-[0.02em]">
+              Alta Concentración · Perfumería Boutique
+            </span>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs sm:text-sm">
             <button
               type="button"
               onClick={() => setMyOrdersOpen(true)}
-              className="inline-flex items-center gap-1.5 text-[#131316] font-medium hover:text-[#6c47ff] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-[#161412] font-medium hover:text-[#8C6A3B] transition-colors cursor-pointer"
             >
-              <Package className="w-4 h-4 text-[#6c47ff]" />
+              <Package className="w-4 h-4 text-[#8C6A3B]" />
               <span>Mis pedidos</span>
             </button>
             <a
               href={whatsappSupportUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 text-[#131316] font-medium hover:text-[#6c47ff] transition-colors"
+              className="inline-flex items-center gap-1.5 text-[#161412] font-medium hover:text-[#8C6A3B] transition-colors"
             >
-              <Headphones className="w-4 h-4 text-[#6c47ff]" />
+              <Headphones className="w-4 h-4 text-[#8C6A3B]" />
               <span>Soporte WhatsApp</span>
             </a>
             <button
               type="button"
               onClick={() => setPrivacyOpen(true)}
-              className="hover:text-[#131316] transition-colors cursor-pointer"
+              className="hover:text-[#161412] transition-colors cursor-pointer"
             >
               Aviso de Privacidad
             </button>
             <button
               type="button"
               onClick={() => setInfoModal('legal')}
-              className="hover:text-[#131316] transition-colors cursor-pointer"
+              className="hover:text-[#161412] transition-colors cursor-pointer"
             >
               Aviso Legal
             </button>
             <button
               type="button"
               onClick={() => setInfoModal('availability')}
-              className="hover:text-[#131316] transition-colors cursor-pointer"
+              className="hover:text-[#161412] transition-colors cursor-pointer"
             >
               Disponibilidad
             </button>
@@ -550,6 +561,7 @@ export default function StorefrontApp() {
         onUpdateQuantity={handleUpdateCartQuantity}
         onRemoveItem={handleRemoveCartItem}
         onClearCart={handleClearCart}
+        onOpenBodyCare={handleOpenBodyCare}
         onProceedToCheckout={() => {
           setCartOpen(false);
           setCheckoutOpen(true);
@@ -609,27 +621,27 @@ export default function StorefrontApp() {
 
       {infoModal && (
         <div
-          className="fixed inset-0 z-50 bg-[#131316]/60 backdrop-blur-xs flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#161412]/60 backdrop-blur-xs flex items-center justify-center p-4"
           onClick={() => setInfoModal(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white max-w-md w-full rounded-[16px] border border-[#d9d9de] shadow-clerk-modal p-6"
+            className="bg-white max-w-md w-full rounded-[16px] border border-[#E6DFD5] shadow-boutique-modal p-6"
           >
             <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-semibold text-[#131316] tracking-[-0.015em]">
+              <h3 className="font-serif text-2xl font-semibold text-[#161412]">
                 {infoModal === 'legal' ? 'Aviso Legal' : 'Disponibilidad de Aromas'}
               </h3>
               <button
                 type="button"
                 onClick={() => setInfoModal(null)}
                 aria-label="Cerrar"
-                className="w-8 h-8 rounded-[6px] border border-[#d9d9de] text-[#5e5f6e] hover:text-[#131316] hover:border-[#9394a1] flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-[8px] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] hover:border-[#C5B9A7] flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <p className="text-sm text-[#5e5f6e] leading-relaxed">
+            <p className="text-sm text-[#5C564E] leading-relaxed">
               {infoModal === 'legal' ? config.legalNotice : config.availabilityNotice}
             </p>
           </div>
@@ -640,7 +652,7 @@ export default function StorefrontApp() {
         <div
           role="status"
           aria-live="polite"
-          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[100] bg-[#212126] text-white text-sm font-medium px-4 py-2.5 rounded-[8px] shadow-clerk-dark-elevated whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
+          className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-[100] bg-[#1B1815] text-[#FAF8F4] border border-[#D4B47A]/25 text-sm font-medium px-4 py-2.5 rounded-[10px] shadow-boutique-dark-elevated whitespace-nowrap max-w-[92vw] truncate pointer-events-none"
         >
           {toast}
         </div>

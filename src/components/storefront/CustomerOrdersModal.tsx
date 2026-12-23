@@ -90,11 +90,14 @@ function getPaymentBadge(paymentStatus: PaymentStatus): {
 } {
   switch (paymentStatus) {
     case 'pagado':
-      return { label: 'Pagado', className: 'bg-[#ecfdf5] text-[#047857] border border-[#a7f3d0]' };
+      return {
+        label: 'Pagado',
+        className: 'bg-[#EEF7F2] text-[#1F6B48] border border-[#C5E2D2]',
+      };
     case 'oxxo_pendiente':
       return {
         label: 'OXXO pendiente',
-        className: 'bg-[#fffbeb] text-[#92400e] border border-[#fde68a]',
+        className: 'bg-[#FEF9EC] text-[#9A6B26] border border-[#F0D9A3]',
       };
     case 'fallido':
       return {
@@ -104,12 +107,12 @@ function getPaymentBadge(paymentStatus: PaymentStatus): {
     case 'reembolsado':
       return {
         label: 'Reembolsado',
-        className: 'bg-[#eeeef0] text-[#5e5f6e] border border-[#d9d9de]',
+        className: 'bg-[#F3EDE3] text-[#5C564E] border border-[#E6DFD5]',
       };
     default:
       return {
         label: 'Validando pago',
-        className: 'bg-[#f7f7f8] text-[#5e5f6e] border border-[#d9d9de]',
+        className: 'bg-[#FAF8F4] text-[#5C564E] border border-[#E6DFD5]',
       };
   }
 }
@@ -328,9 +331,12 @@ export function CustomerOrdersModal({
           CONCENTRATIONS.find((c) => c.key === spec.concentrationKey) || CONCENTRATIONS[0];
         const basePrice = getUnitBasePrice(config, spec.volume, concMeta.key, bottle);
         const total = Number(
-          calculatePackageTotal(basePrice, pkgRule.payFor, config.feromonasRate, selections).toFixed(
-            2
-          )
+          calculatePackageTotal(
+            basePrice,
+            pkgRule.payFor,
+            config.feromonasRate,
+            selections
+          ).toFixed(2)
         );
         rebuilt.push({
           id: `promo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
@@ -369,7 +375,6 @@ export function CustomerOrdersModal({
           total: Number((unitPrice * qty).toFixed(2)),
         });
       } else {
-        // Legacy fallback for orders placed before reorderSpec existed (best-effort individual match)
         const aroma = findAvailableAromaByName(item.label);
         const is100 = item.detail.includes('100ml');
         const fallbackSize = is100 ? '100ml' : '30ml';
@@ -415,9 +420,7 @@ export function CustomerOrdersModal({
 
     onReorderItems(rebuilt);
     if (skippedCount > 0) {
-      onNotify(
-        `Se añadieron ${rebuilt.length} al carrito (${skippedCount} ya no disponible)`
-      );
+      onNotify(`Se añadieron ${rebuilt.length} al carrito (${skippedCount} ya no disponible)`);
     } else {
       onNotify(
         rebuilt.length === 1
@@ -429,28 +432,28 @@ export function CustomerOrdersModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#131316]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
+      className="fixed inset-0 z-50 bg-[#161412]/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-0 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-white w-full sm:max-w-2xl rounded-t-[16px] sm:rounded-[16px] max-h-[92dvh] flex flex-col overflow-hidden border border-[#d9d9de] shadow-clerk-modal"
+        className="bg-white w-full sm:max-w-2xl rounded-t-[18px] sm:rounded-[18px] max-h-[92dvh] flex flex-col overflow-hidden border border-[#E6DFD5] shadow-boutique-modal"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="sm:hidden pt-2.5 pb-0.5 flex justify-center">
-          <span className="w-10 h-1 rounded-full bg-[#d9d9de]" aria-hidden="true" />
+          <span className="w-10 h-1 rounded-full bg-[#D8CFC2]" aria-hidden="true" />
         </div>
 
         {/* Header */}
-        <div className="px-5 sm:px-6 py-4 border-b border-[#d9d9de] flex items-center justify-between gap-3">
+        <div className="px-5 sm:px-6 py-4 border-b border-[#E6DFD5] flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-[8px] bg-[#131316] text-[#5de3ff] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-[10px] bg-[#161412] text-[#D4B47A] flex items-center justify-center shrink-0">
               <Package className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base sm:text-lg font-semibold text-[#131316] tracking-[-0.015em] truncate">
+              <h3 className="font-serif text-2xl font-semibold text-[#161412] leading-tight truncate">
                 Mis pedidos
               </h3>
-              <p className="text-xs text-[#5e5f6e] truncate">
+              <p className="text-xs text-[#5C564E] truncate">
                 Accede con tu código personal sin correo ni contraseña
               </p>
             </div>
@@ -459,28 +462,27 @@ export function CustomerOrdersModal({
             type="button"
             onClick={onClose}
             aria-label="Cerrar"
-            className="w-8 h-8 rounded-[6px] border border-[#d9d9de] text-[#5e5f6e] hover:text-[#131316] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
+            className="w-8 h-8 rounded-[8px] border border-[#E6DFD5] text-[#5C564E] hover:text-[#161412] flex items-center justify-center cursor-pointer shrink-0 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="p-5 sm:p-6 overflow-y-auto space-y-5 flex-1">
-          {/* No active code OR user clicked "Cambiar código" */}
           {!accessCode || switchingCode ? (
             <div className="space-y-5">
-              <div className="bg-[#f7f7f8] border border-[#d9d9de]/80 rounded-[14px] p-5 space-y-4">
+              <div className="bg-[#FAF8F4] border border-[#E6DFD5] rounded-[14px] p-5 space-y-4">
                 <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-medium text-[#6c47ff] uppercase tracking-[0.06em]">
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#8C6A3B] uppercase tracking-[0.1em]">
                     <KeyRound className="w-3.5 h-3.5" />
                     <span>{switchingCode ? 'Cambiar de código' : 'Acceso rápido con código'}</span>
                   </div>
-                  <h4 className="text-base font-semibold text-[#131316]">
+                  <h4 className="text-base font-semibold text-[#161412]">
                     {switchingCode
                       ? 'Ingresa otro código personal'
                       : 'Consulta tu historial desde cualquier dispositivo'}
                   </h4>
-                  <p className="text-xs text-[#5e5f6e] leading-relaxed">
+                  <p className="text-xs text-[#5C564E] leading-relaxed">
                     Si ya compraste en otro celular o navegador, escribe el código que te dimos al finalizar tu pedido para recuperar todo tu historial.
                   </p>
                 </div>
@@ -495,7 +497,7 @@ export function CustomerOrdersModal({
                   <div>
                     <label
                       htmlFor="customer-access-code-input"
-                      className="block text-xs font-medium text-[#131316] mb-1"
+                      className="block text-xs font-medium text-[#161412] mb-1"
                     >
                       Tu código personal
                     </label>
@@ -508,14 +510,14 @@ export function CustomerOrdersModal({
                       value={codeInput}
                       onChange={(e) => setCodeInput(e.target.value.toUpperCase())}
                       placeholder="Ej. CLI-7K9P-4M2X"
-                      className="w-full min-h-[44px] px-3.5 py-2.5 bg-white border border-[#d9d9de] rounded-[8px] font-mono text-base sm:text-sm uppercase tracking-[0.05em] text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20"
+                      className="w-full min-h-[44px] px-3.5 py-2.5 bg-white border border-[#E6DFD5] rounded-[8px] font-mono text-base sm:text-sm uppercase tracking-[0.05em] text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20"
                     />
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="submit"
-                      className="flex-1 min-h-[42px] px-4 py-2.5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet cursor-pointer transition-colors"
+                      className="flex-1 min-h-[42px] px-4 py-2.5 bg-[#161412] hover:bg-[#2B2621] text-white text-sm font-medium rounded-[8px] cursor-pointer transition-colors"
                     >
                       Ver historial
                     </button>
@@ -526,7 +528,7 @@ export function CustomerOrdersModal({
                           setSwitchingCode(false);
                           setInputError('');
                         }}
-                        className="min-h-[42px] px-4 py-2.5 bg-white border border-[#d9d9de] hover:bg-[#f7f7f8] text-[#131316] text-xs font-medium rounded-[6px] cursor-pointer"
+                        className="min-h-[42px] px-4 py-2.5 bg-white border border-[#E6DFD5] hover:bg-[#FAF8F4] text-[#161412] text-xs font-medium rounded-[8px] cursor-pointer"
                       >
                         Cancelar
                       </button>
@@ -536,24 +538,24 @@ export function CustomerOrdersModal({
               </div>
 
               {!switchingCode && (
-                <div className="bg-white border border-dashed border-[#d9d9de] rounded-[14px] p-5 text-center space-y-3">
-                  <div className="w-10 h-10 rounded-[10px] bg-[#6c47ff]/[0.08] text-[#6c47ff] flex items-center justify-center mx-auto">
+                <div className="bg-white border border-dashed border-[#D8CFC2] rounded-[14px] p-5 text-center space-y-3">
+                  <div className="w-10 h-10 rounded-[10px] bg-[#F8F3EA] text-[#8C6A3B] flex items-center justify-center mx-auto">
                     <Sparkles className="w-5 h-5" />
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-[#131316]">
+                    <div className="text-sm font-semibold text-[#161412]">
                       ¿Es tu primera vez aquí?
                     </div>
-                    <p className="text-xs text-[#5e5f6e] mt-1 max-w-sm mx-auto leading-relaxed">
+                    <p className="text-xs text-[#5C564E] mt-1 max-w-sm mx-auto leading-relaxed">
                       Al comprar te asignamos un código automáticamente, o puedes generar el tuyo ahora mismo para tenerlo listo y guardado.
                     </p>
                   </div>
                   <button
                     type="button"
                     onClick={handleGenerateNewCode}
-                    className="min-h-[40px] px-4 py-2 bg-[#131316] hover:bg-[#212126] text-white text-xs font-medium rounded-[6px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-[40px] px-4 py-2 bg-[#161412] hover:bg-[#2B2621] text-white text-xs font-medium rounded-[8px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
-                    <KeyRound className="w-3.5 h-3.5 text-[#5de3ff]" />
+                    <KeyRound className="w-3.5 h-3.5 text-[#D4B47A]" />
                     <span>Generar mi código personal ahora</span>
                   </button>
                 </div>
@@ -561,11 +563,11 @@ export function CustomerOrdersModal({
             </div>
           ) : (
             <>
-              {/* Active Personal Pass Card — Obsidian Dark */}
-              <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white space-y-3.5">
+              {/* Active Personal Pass Card — Warm Obsidian */}
+              <div className="bg-[#1B1815] bg-atelier-dark-radial rounded-[16px] shadow-boutique-dark p-5 text-white space-y-3.5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-[11px] font-mono uppercase tracking-[0.08em] text-[#5de3ff]">
+                    <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#D4B47A]">
                       Tu código personal Aion
                     </div>
                     <div className="font-mono text-2xl font-bold tracking-[0.05em] text-white mt-0.5 break-all">
@@ -575,7 +577,7 @@ export function CustomerOrdersModal({
                   <button
                     type="button"
                     onClick={handleCopyCode}
-                    className="min-h-[38px] px-3.5 py-2 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-xs font-medium rounded-[6px] shadow-clerk-violet inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                    className="min-h-[38px] px-3.5 py-2 bg-[#8C6A3B] hover:bg-[#74562E] text-white text-xs font-medium rounded-[8px] shadow-boutique-gold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                   >
                     {copiedCode ? (
                       <Check className="w-3.5 h-3.5" />
@@ -586,8 +588,9 @@ export function CustomerOrdersModal({
                   </button>
                 </div>
 
-                <p className="text-xs text-[#9394a1] leading-relaxed">
-                  Guarda este código: si cambias de celular o navegador, solo ingrésalo en <strong className="text-white">Mis pedidos</strong> para recuperar tu historial al instante.
+                <p className="text-xs text-[#C5B9A7] leading-relaxed">
+                  Guarda este código: si cambias de celular o navegador, solo ingrésalo en{' '}
+                  <strong className="text-white">Mis pedidos</strong> para recuperar tu historial al instante.
                 </p>
 
                 <div className="pt-2.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -598,7 +601,7 @@ export function CustomerOrdersModal({
                       setInputError('');
                       setSwitchingCode(true);
                     }}
-                    className="text-[#5de3ff] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
+                    className="text-[#D4B47A] hover:underline inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <RefreshCw className="w-3.5 h-3.5" />
                     <span>Ingresar otro código</span>
@@ -606,7 +609,7 @@ export function CustomerOrdersModal({
                   <button
                     type="button"
                     onClick={handleClearDevice}
-                    className="text-[#9394a1] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                    className="text-[#A9A094] hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     <span>Desconectar en este dispositivo</span>
@@ -616,30 +619,25 @@ export function CustomerOrdersModal({
 
               {/* Orders History List */}
               <div className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <h4 className="text-sm font-semibold text-[#131316]">
-                    Historial de pedidos ({orders.length})
-                  </h4>
-                  <span className="text-[11px] font-mono text-[#747686]">
-                    Actualización en vivo
-                  </span>
-                </div>
+                <h4 className="text-sm font-semibold text-[#161412]">
+                  Historial de pedidos ({orders.length})
+                </h4>
 
                 {loadingOrders ? (
-                  <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#5e5f6e]">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#6c47ff]" />
+                  <div className="py-10 flex items-center justify-center gap-2 text-xs text-[#5C564E]">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#8C6A3B]" />
                     <span>Buscando pedidos de {accessCode}...</span>
                   </div>
                 ) : orders.length === 0 ? (
-                  <div className="bg-[#f7f7f8] border border-[#d9d9de]/80 rounded-[14px] p-8 text-center space-y-2.5">
-                    <div className="w-11 h-11 rounded-[12px] bg-white border border-[#d9d9de] flex items-center justify-center mx-auto">
-                      <ShoppingBag className="w-5 h-5 text-[#747686]" />
+                  <div className="bg-[#FAF8F4] border border-[#E6DFD5] rounded-[14px] p-8 text-center space-y-2.5">
+                    <div className="w-11 h-11 rounded-[12px] bg-white border border-[#E6DFD5] flex items-center justify-center mx-auto">
+                      <ShoppingBag className="w-5 h-5 text-[#8C6A3B]" />
                     </div>
-                    <div className="text-sm font-semibold text-[#131316]">
+                    <div className="text-sm font-semibold text-[#161412]">
                       Aún no hay pedidos con este código
                     </div>
-                    <p className="text-xs text-[#5e5f6e] max-w-sm mx-auto leading-relaxed">
-                      Cada compra que realices mientras este código esté activo aparecerá aquí con sus aromas y estado de envío. Si compraste con otro código, toca &ldquo;Ingresar otro código&rdquo;.
+                    <p className="text-xs text-[#5C564E] max-w-sm mx-auto leading-relaxed">
+                      Cada compra que realices mientras este código esté activo aparecerá aquí con sus aromas y estado de envío.
                     </p>
                   </div>
                 ) : (
@@ -670,31 +668,31 @@ export function CustomerOrdersModal({
                       return (
                         <div
                           key={order.id}
-                          className="bg-white border border-[#d9d9de]/90 rounded-[14px] p-4 sm:p-5 shadow-clerk-card space-y-4"
+                          className="bg-white border border-[#E6DFD5] rounded-[14px] p-4 sm:p-5 shadow-boutique-card space-y-4"
                         >
                           {/* Top Row */}
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div>
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-mono text-sm font-bold text-[#131316]">
+                                <span className="font-mono text-sm font-bold text-[#161412]">
                                   {order.folio}
                                 </span>
                                 <span
-                                  className={`text-[11px] font-medium px-2 py-0.5 rounded-full ${paymentBadge.className}`}
+                                  className={`text-[11px] font-medium px-2 py-0.5 rounded-[6px] ${paymentBadge.className}`}
                                 >
                                   {paymentBadge.label}
                                 </span>
                               </div>
-                              <div className="text-xs text-[#747686] mt-0.5 flex items-center gap-1.5">
+                              <div className="text-xs text-[#7D766C] mt-0.5 flex items-center gap-1.5">
                                 <Clock className="w-3 h-3" />
                                 <span>{formatOrderDate(order.createdAt)}</span>
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="text-base font-bold text-[#131316] tabular-nums">
+                              <div className="text-base font-bold text-[#161412] tabular-nums">
                                 {formatMXN(order.total)}
                               </div>
-                              <div className="text-[11px] text-[#747686]">MXN</div>
+                              <div className="text-[11px] text-[#7D766C]">MXN</div>
                             </div>
                           </div>
 
@@ -704,7 +702,7 @@ export function CustomerOrdersModal({
                               Pedido cancelado
                             </div>
                           ) : (
-                            <div className="bg-[#f7f7f8] rounded-[10px] p-3">
+                            <div className="bg-[#FAF8F4] rounded-[10px] p-3">
                               <div className="grid grid-cols-4 gap-1.5">
                                 {PROGRESS_STEPS.map((s, idx) => {
                                   const completed = idx <= stepIdx;
@@ -713,20 +711,20 @@ export function CustomerOrdersModal({
                                     <div key={s.key} className="space-y-1.5">
                                       <div
                                         className={`h-1.5 rounded-full transition-colors ${
-                                          completed ? 'bg-[#6c47ff]' : 'bg-[#d9d9de]'
+                                          completed ? 'bg-[#8C6A3B]' : 'bg-[#E6DFD5]'
                                         }`}
                                       />
                                       <div
                                         className={`text-[11px] flex items-center gap-1 truncate ${
                                           isCurrent
-                                            ? 'font-semibold text-[#131316]'
+                                            ? 'font-semibold text-[#161412]'
                                             : completed
-                                            ? 'text-[#5e5f6e]'
-                                            : 'text-[#9394a1]'
+                                            ? 'text-[#5C564E]'
+                                            : 'text-[#9D9488]'
                                         }`}
                                       >
                                         {completed && (
-                                          <CheckCircle2 className="w-3 h-3 text-[#6c47ff] shrink-0" />
+                                          <CheckCircle2 className="w-3 h-3 text-[#8C6A3B] shrink-0" />
                                         )}
                                         <span className="truncate">{s.label}</span>
                                       </div>
@@ -739,13 +737,13 @@ export function CustomerOrdersModal({
 
                           {/* Dedicated Carrier Tracking Card */}
                           {trackingNum && (
-                            <div className="bg-[#f5f3ff] border border-[#ddd6fe] rounded-[10px] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="bg-[#F8F3EA] border border-[#E2D0B1] rounded-[10px] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                               <div className="min-w-0">
-                                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#6c47ff] uppercase tracking-[0.04em]">
+                                <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#8C6A3B] uppercase tracking-[0.06em]">
                                   <Truck className="w-3.5 h-3.5 shrink-0" />
                                   <span>{trackingCarrier || 'Guía de envío'}</span>
                                 </div>
-                                <div className="font-mono text-sm font-bold text-[#131316] break-all mt-0.5">
+                                <div className="font-mono text-sm font-bold text-[#161412] break-all mt-0.5">
                                   {trackingNum}
                                 </div>
                               </div>
@@ -753,10 +751,10 @@ export function CustomerOrdersModal({
                                 <button
                                   type="button"
                                   onClick={() => handleCopyTracking(order.id, trackingNum)}
-                                  className="min-h-[34px] px-2.5 py-1.5 bg-white border border-[#d9d9de] hover:border-[#6c47ff] text-[#131316] text-xs font-medium rounded-[6px] inline-flex items-center gap-1 cursor-pointer"
+                                  className="min-h-[34px] px-2.5 py-1.5 bg-white border border-[#E6DFD5] hover:border-[#8C6A3B] text-[#161412] text-xs font-medium rounded-[7px] inline-flex items-center gap-1 cursor-pointer"
                                 >
                                   {copiedTrackingId === order.id ? (
-                                    <Check className="w-3.5 h-3.5 text-[#15803d]" />
+                                    <Check className="w-3.5 h-3.5 text-[#1F6B48]" />
                                   ) : (
                                     <Copy className="w-3.5 h-3.5" />
                                   )}
@@ -767,10 +765,10 @@ export function CustomerOrdersModal({
                                     href={trackingUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="min-h-[34px] px-3 py-1.5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-xs font-medium rounded-[6px] inline-flex items-center gap-1"
+                                    className="min-h-[34px] px-3 py-1.5 bg-[#161412] hover:bg-[#2B2621] text-white text-xs font-medium rounded-[7px] inline-flex items-center gap-1"
                                   >
                                     <span>Rastrear</span>
-                                    <ExternalLink className="w-3.5 h-3.5" />
+                                    <ExternalLink className="w-3.5 h-3.5 text-[#D4B47A]" />
                                   </a>
                                 )}
                               </div>
@@ -782,20 +780,20 @@ export function CustomerOrdersModal({
                             {order.itemsSummary.map((item, idx) => (
                               <div
                                 key={idx}
-                                className="flex items-start justify-between gap-3 text-xs border-b border-[#eeeef0] last:border-b-0 pb-2 last:pb-0"
+                                className="flex items-start justify-between gap-3 text-xs border-b border-[#EFE9DF] last:border-b-0 pb-2 last:pb-0"
                               >
                                 <div className="min-w-0">
-                                  <div className="font-semibold text-[#131316]">
+                                  <div className="font-semibold text-[#161412]">
                                     {item.quantity > 1 ? `${item.quantity}× ` : ''}
                                     {item.label.replace(/^\[[^\]]+\]\s*/, '')}
                                   </div>
                                   {item.detail && (
-                                    <div className="text-[#5e5f6e] mt-0.5 leading-snug">
+                                    <div className="text-[#5C564E] mt-0.5 leading-snug">
                                       {item.detail.replace(/\[[^\]]+\]\s*/g, '')}
                                     </div>
                                   )}
                                 </div>
-                                <span className="font-mono text-[#131316] font-medium tabular-nums shrink-0">
+                                <span className="text-[#161412] font-medium tabular-nums shrink-0">
                                   {formatMXN(item.total)}
                                 </span>
                               </div>
@@ -803,16 +801,16 @@ export function CustomerOrdersModal({
                           </div>
 
                           {/* Destination & Totals Footer */}
-                          <div className="pt-2.5 border-t border-[#eeeef0] flex flex-col gap-2.5 text-xs">
-                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#5e5f6e]">
+                          <div className="pt-2.5 border-t border-[#EFE9DF] flex flex-col gap-2.5 text-xs">
+                            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[#5C564E]">
                               {order.destinationSummary && (
                                 <span className="inline-flex items-center gap-1">
-                                  <MapPin className="w-3.5 h-3.5 text-[#747686]" />
+                                  <MapPin className="w-3.5 h-3.5 text-[#7D766C]" />
                                   <span>{order.destinationSummary}</span>
                                 </span>
                               )}
                               {order.couponCode && order.discount > 0 && (
-                                <span className="inline-flex items-center gap-1 text-[#047857] font-medium">
+                                <span className="inline-flex items-center gap-1 text-[#1F6B48] font-medium">
                                   <Tag className="w-3 h-3" />
                                   <span>
                                     {order.couponCode} (-{formatMXN(order.discount)})
@@ -820,7 +818,7 @@ export function CustomerOrdersModal({
                                 </span>
                               )}
                               <span className="inline-flex items-center gap-1">
-                                <Truck className="w-3.5 h-3.5 text-[#747686]" />
+                                <Truck className="w-3.5 h-3.5 text-[#7D766C]" />
                                 <span>
                                   {order.freeShipping
                                     ? 'Envío gratis'
@@ -833,9 +831,9 @@ export function CustomerOrdersModal({
                               <button
                                 type="button"
                                 onClick={() => handleReorderOrder(order)}
-                                className="min-h-[34px] px-3 py-1.5 bg-[#131316] hover:bg-[#212126] text-white text-xs font-medium rounded-[6px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                                className="min-h-[34px] px-3 py-1.5 bg-[#161412] hover:bg-[#2B2621] text-white text-xs font-medium rounded-[7px] inline-flex items-center gap-1.5 cursor-pointer transition-colors"
                               >
-                                <RotateCcw className="w-3.5 h-3.5 text-[#5de3ff]" />
+                                <RotateCcw className="w-3.5 h-3.5 text-[#D4B47A]" />
                                 <span>Volver a pedir</span>
                               </button>
 
@@ -843,7 +841,7 @@ export function CustomerOrdersModal({
                                 href={supportUrl}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 text-[#6c47ff] hover:underline font-medium shrink-0"
+                                className="inline-flex items-center gap-1.5 text-[#8C6A3B] hover:underline font-medium shrink-0"
                               >
                                 <Headphones className="w-3.5 h-3.5" />
                                 <span>Soporte WhatsApp</span>

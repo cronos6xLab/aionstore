@@ -87,27 +87,28 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
   return (
     <section
       id="resenas"
-      className="bg-[#1a1a1f] text-white py-16 sm:py-20 px-4 sm:px-6 lg:px-8"
+      className="bg-[#161412] text-[#FAF8F4] py-16 sm:py-20 px-4 sm:px-6 lg:px-8 scroll-mt-16"
     >
       <div className="max-w-[1200px] mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
-            <span className="inline-block font-mono text-[11px] font-medium tracking-[0.1em] text-[#5de3ff] mb-2">
-              COMUNIDAD AION
+            <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D4B47A] mb-2">
+              Comunidad Aion
             </span>
-            <h2 className="text-3xl sm:text-[34px] font-bold text-white tracking-[-0.035em] leading-[1.13]">
+            <h2 className="font-serif text-3xl sm:text-[42px] font-semibold text-white tracking-[-0.015em] leading-[1.08]">
               Reseñas de clientes
             </h2>
-            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#9394a1] mt-2">
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#A9A094] mt-2">
               {averageRating ? (
                 <>
                   <span className="inline-flex items-center gap-1.5 font-semibold text-white tabular-nums">
-                    <Star className="w-4 h-4 fill-[#5de3ff] text-[#5de3ff]" />
+                    <Star className="w-4 h-4 fill-[#D4B47A] text-[#D4B47A]" />
                     {averageRating} / 5.0
                   </span>
-                  <span className="text-[#696a78]" aria-hidden="true">·</span>
+                  <span className="text-[#5C564E]" aria-hidden="true">·</span>
                   <span className="tabular-nums">
-                    {reviews.length} {reviews.length === 1 ? 'opinión de clientes' : 'opiniones de clientes'}
+                    {reviews.length}{' '}
+                    {reviews.length === 1 ? 'opinión de clientes' : 'opiniones de clientes'}
                   </span>
                 </>
               ) : (
@@ -122,7 +123,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
               setSubmitted(false);
               setFormOpen((v) => !v);
             }}
-            className="min-h-[42px] px-4 py-2.5 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 self-start sm:self-auto cursor-pointer whitespace-nowrap"
+            className="min-h-[42px] px-4 py-2.5 bg-[#8C6A3B] hover:bg-[#74562E] text-white text-sm font-medium rounded-[8px] shadow-boutique-gold active:scale-[0.98] transition-all inline-flex items-center justify-center gap-2 self-start sm:self-auto cursor-pointer whitespace-nowrap"
           >
             {formOpen ? (
               <>
@@ -138,16 +139,16 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
           </button>
         </div>
 
-        {/* Review Submission Card (Floating Light Clerk Auth Card inside Dark Band) */}
+        {/* Review Submission Card */}
         {formOpen && (
-          <div className="bg-white text-[#131316] rounded-[16px] shadow-clerk-deep p-5 sm:p-7 mb-10 max-w-2xl">
+          <div className="bg-white text-[#161412] rounded-[16px] shadow-boutique-deep p-5 sm:p-7 mb-10 max-w-2xl border border-[#E6DFD5]">
             {submitted ? (
               <div className="py-5 text-center space-y-3">
-                <CheckCircle2 className="w-10 h-10 text-[#6c47ff] mx-auto" strokeWidth={1.6} />
-                <h3 className="text-xl font-semibold text-[#131316] tracking-[-0.015em]">
+                <CheckCircle2 className="w-10 h-10 text-[#8C6A3B] mx-auto" strokeWidth={1.6} />
+                <h3 className="font-serif text-2xl font-semibold text-[#161412]">
                   ¡Gracias por compartir tu opinión!
                 </h3>
-                <p className="text-sm text-[#5e5f6e] max-w-md mx-auto leading-relaxed">
+                <p className="text-sm text-[#5C564E] max-w-md mx-auto leading-relaxed">
                   Tu experiencia con Aion Parfum ayuda a nuestra comunidad a descubrir su próximo aroma favorito.
                 </p>
                 <button
@@ -156,7 +157,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                     setSubmitted(false);
                     setFormOpen(false);
                   }}
-                  className="min-h-[40px] px-5 py-2 bg-white border border-[#d9d9de] hover:border-[#9394a1] rounded-[6px] text-sm font-medium text-[#131316] shadow-clerk-outline cursor-pointer"
+                  className="min-h-[40px] px-5 py-2 bg-white border border-[#E6DFD5] hover:border-[#C5B9A7] rounded-[8px] text-sm font-medium text-[#161412] cursor-pointer"
                 >
                   Listo
                 </button>
@@ -164,17 +165,17 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
             ) : (
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div>
-                  <h3 className="text-lg font-semibold text-[#131316] tracking-[-0.015em]">
+                  <h3 className="font-serif text-2xl font-semibold text-[#161412]">
                     Cuéntanos tu experiencia
                   </h3>
-                  <p className="text-xs text-[#5e5f6e] mt-0.5">
+                  <p className="text-xs text-[#5C564E] mt-0.5">
                     Tu opinión ayuda a otros clientes a elegir su próxima fragancia.
                   </p>
                 </div>
 
                 {/* Star Rating Selector */}
                 <div>
-                  <label className="block text-xs font-medium text-[#131316] mb-1.5">
+                  <label className="block text-xs font-medium text-[#161412] mb-1.5">
                     Calificación *
                   </label>
                   <div className="flex items-center gap-1">
@@ -184,18 +185,18 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                         type="button"
                         onClick={() => setRating(star)}
                         aria-label={`${star} ${star === 1 ? 'estrella' : 'estrellas'}`}
-                        className="w-10 h-10 rounded-[6px] flex items-center justify-center hover:bg-[#f7f7f8] transition-colors cursor-pointer"
+                        className="w-10 h-10 rounded-[8px] flex items-center justify-center hover:bg-[#FAF8F4] transition-colors cursor-pointer"
                       >
                         <Star
                           className={`w-5 h-5 transition-colors ${
                             star <= rating
-                              ? 'fill-[#6c47ff] text-[#6c47ff]'
-                              : 'text-[#d9d9de]'
+                              ? 'fill-[#B58943] text-[#B58943]'
+                              : 'text-[#DDD4C6]'
                           }`}
                         />
                       </button>
                     ))}
-                    <span className="text-xs font-mono text-[#5e5f6e] ml-2 tabular-nums">
+                    <span className="text-xs font-medium text-[#5C564E] ml-2 tabular-nums">
                       {rating} / 5
                     </span>
                   </div>
@@ -203,7 +204,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                   <div>
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label className="block text-xs font-medium text-[#161412] mb-1">
                       Tu nombre *
                     </label>
                     <input
@@ -213,12 +214,12 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                       value={authorName}
                       onChange={(e) => setAuthorName(e.target.value)}
                       placeholder="Ej. Valeria R."
-                      className="w-full min-h-[42px] px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
+                      className="w-full min-h-[42px] px-3 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white"
                     />
                   </div>
 
                   <div>
-                    <label className="block text-xs font-medium text-[#131316] mb-1">
+                    <label className="block text-xs font-medium text-[#161412] mb-1">
                       Folio de pedido (opcional)
                     </label>
                     <input
@@ -227,16 +228,16 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                       value={orderFolio}
                       onChange={(e) => setOrderFolio(e.target.value.toUpperCase())}
                       placeholder="Ej. AION-2612-XXXX"
-                      className="w-full min-h-[42px] px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm font-mono uppercase text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
+                      className="w-full min-h-[42px] px-3 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm font-mono uppercase text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white"
                     />
-                    <p className="text-[11px] text-[#747686] mt-1">
-                      Opcional · Nunca se muestra en público.
+                    <p className="text-[11px] text-[#7D766C] mt-1">
+                      Agrega tu folio para mostrar el sello de Compra Verificada (el folio es privado).
                     </p>
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#131316] mb-1">
+                  <label className="block text-xs font-medium text-[#161412] mb-1">
                     Aroma o producto probado (opcional)
                   </label>
                   <input
@@ -246,7 +247,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                     value={aromaName}
                     onChange={(e) => setAromaName(e.target.value)}
                     placeholder="Ej. 9 PM, Baccarat Rouge, Crema Corporal..."
-                    className="w-full min-h-[42px] px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white"
+                    className="w-full min-h-[42px] px-3 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white"
                   />
                   <datalist id="aion-review-aromas">
                     {aromas.map((a) => (
@@ -256,7 +257,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                 </div>
 
                 <div>
-                  <label className="block text-xs font-medium text-[#131316] mb-1">
+                  <label className="block text-xs font-medium text-[#161412] mb-1">
                     Tu reseña *
                   </label>
                   <textarea
@@ -266,15 +267,15 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                     value={comment}
                     onChange={(e) => setComment(e.target.value)}
                     placeholder="¿Qué te pareció la fijación, proyección, empaque o atención?"
-                    className="w-full px-3 py-2 bg-[#f7f7f8] border border-[#d9d9de] rounded-[6px] text-base sm:text-sm text-[#131316] placeholder:text-[#9394a1] focus:outline-none focus:border-[#6c47ff] focus:ring-2 focus:ring-[#6c47ff]/20 focus:bg-white resize-none"
+                    className="w-full px-3 py-2 bg-[#FAF8F4] border border-[#E6DFD5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#9D9488] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white resize-none"
                   />
-                  <div className="text-[11px] font-mono text-[#747686] text-right mt-1 tabular-nums">
+                  <div className="text-[11px] text-[#7D766C] text-right mt-1 tabular-nums">
                     {comment.length} / 600
                   </div>
                 </div>
 
                 {error && (
-                  <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-[6px] px-3.5 py-2.5">
+                  <p className="text-xs text-[#b91c1c] bg-[#fef2f2] border border-[#fecaca] rounded-[8px] px-3.5 py-2.5">
                     {error}
                   </p>
                 )}
@@ -283,14 +284,14 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                   <button
                     type="button"
                     onClick={() => setFormOpen(false)}
-                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#5e5f6e] hover:text-[#131316] cursor-pointer"
+                    className="min-h-[40px] px-4 py-2 text-xs font-medium text-[#5C564E] hover:text-[#161412] cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="min-h-[42px] px-5 py-2 bg-[#6c47ff] hover:bg-[#5b38eb] text-white text-sm font-medium rounded-[6px] shadow-clerk-violet disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer"
+                    className="min-h-[42px] px-5 py-2 bg-[#8C6A3B] hover:bg-[#74562E] text-white text-sm font-medium rounded-[8px] shadow-boutique-gold disabled:opacity-60 inline-flex items-center gap-2 cursor-pointer"
                   >
                     {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
                     <span>{submitting ? 'Enviando...' : 'Enviar reseña'}</span>
@@ -301,22 +302,22 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
           </div>
         )}
 
-        {/* Approved Reviews List (Dark Obsidian Cards with Inset Shimmer) */}
+        {/* Approved Reviews List */}
         {reviews.length === 0 ? (
-          <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-8 sm:p-10 text-left sm:flex sm:items-center sm:justify-between gap-6">
+          <div className="bg-[#1E1A16] bg-atelier-dark-radial rounded-[16px] shadow-boutique-dark p-8 sm:p-10 text-left sm:flex sm:items-center sm:justify-between gap-6">
             <div>
-              <p className="text-lg font-semibold text-white tracking-[-0.015em] mb-1">
+              <p className="font-serif text-2xl font-semibold text-white mb-1">
                 Sé el primero en dejar tu reseña
               </p>
-              <p className="text-sm text-[#9394a1] max-w-lg leading-relaxed">
-                ¿Ya probaste tu fragancia Aion Parfum? Comparte tu experiencia con otros clientes.
+              <p className="text-sm text-[#A9A094] max-w-lg leading-relaxed">
+                ¿Ya probaste tu fragancia Aion Parfum? Comparte tu experiencia sobre la estela, fijación y presentación.
               </p>
             </div>
             {!formOpen && (
               <button
                 type="button"
                 onClick={() => setFormOpen(true)}
-                className="mt-4 sm:mt-0 min-h-[40px] px-4 py-2 bg-[#2f3037] hover:bg-[#3a3b44] text-white text-sm font-medium rounded-[6px] shadow-clerk-dark-elevated shrink-0 cursor-pointer"
+                className="mt-4 sm:mt-0 min-h-[42px] px-5 py-2 bg-[#2B251F] hover:bg-[#383028] text-[#FAF8F4] text-sm font-medium rounded-[8px] shadow-boutique-dark-elevated shrink-0 cursor-pointer transition-colors"
               >
                 Escribir reseña
               </button>
@@ -327,45 +328,46 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
             {reviews.map((rev) => (
               <article
                 key={rev.id}
-                className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-6 flex flex-col justify-between gap-4"
+                className="bg-[#1E1A16] bg-atelier-dark-radial rounded-[16px] shadow-boutique-dark p-6 flex flex-col justify-between gap-4"
               >
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-3">
-                    <div className="flex items-center gap-0.5" aria-label={`${rev.rating} de 5 estrellas`}>
+                    <div
+                      className="flex items-center gap-0.5"
+                      aria-label={`${rev.rating} de 5 estrellas`}
+                    >
                       {[1, 2, 3, 4, 5].map((star) => (
                         <Star
                           key={star}
                           className={`w-4 h-4 ${
                             star <= rev.rating
-                              ? 'fill-[#5de3ff] text-[#5de3ff]'
-                              : 'text-[#2f3037]'
+                              ? 'fill-[#D4B47A] text-[#D4B47A]'
+                              : 'text-[#3A332C]'
                           }`}
                         />
                       ))}
                     </div>
-                    <span className="font-mono text-[11px] text-[#696a78] tabular-nums">
+                    <span className="text-[11px] text-[#8E8579] tabular-nums">
                       {formatReviewDate(rev.createdAt)}
                     </span>
                   </div>
 
-                  <p className="text-sm text-[#e5e5ea] leading-relaxed">
+                  <p className="text-sm text-[#EFEAE2] leading-relaxed">
                     &ldquo;{rev.comment}&rdquo;
                   </p>
                 </div>
 
-                <div className="pt-4 border-t border-white/6 flex items-center justify-between gap-2 text-xs">
+                <div className="pt-4 border-t border-white/8 flex items-center justify-between gap-2 text-xs">
                   <div className="min-w-0">
-                    <div className="font-semibold text-white truncate">
-                      {rev.authorName}
-                    </div>
+                    <div className="font-semibold text-white truncate">{rev.authorName}</div>
                     {rev.aromaName && (
-                      <div className="text-xs text-[#9394a1] truncate mt-0.5">
+                      <div className="text-xs text-[#A9A094] truncate mt-0.5">
                         {rev.aromaName}
                       </div>
                     )}
                   </div>
                   {rev.verifiedPurchase && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#5de3ff] shrink-0">
+                    <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#D4B47A] shrink-0">
                       <ShieldCheck className="w-3.5 h-3.5" />
                       <span>Verificada</span>
                     </span>

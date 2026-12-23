@@ -1,37 +1,41 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-serif: "Geist", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: "Cormorant Garamond", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
-  /* Clerk Dual-Surface Tokens */
-  --color-void-black: #131316;
-  --color-fog-white: #f7f7f8;
-  --color-pure-white: #ffffff;
-  --color-graphite: #5e5f6e;
-  --color-ash: #747686;
-  --color-hairline: #d9d9de;
-  --color-mist: #eeeef0;
-  --color-stone: #9394a1;
-  --color-obsidian-card: #212126;
-  --color-dark-surface: #2f3037;
-  --color-slate-mid: #696a78;
-  --color-electric-violet: #6c47ff;
-  --color-violet-soft: #615cf6;
-  --color-cyan-spark: #5de3ff;
+  /* Aion Parfum Boutique Luxury Tokens */
+  --color-void-black: #161412;
+  --color-fog-white: #FAF8F4;
+  --color-pure-white: #FFFFFF;
+  --color-graphite: #5C564E;
+  --color-ash: #7D766C;
+  --color-hairline: #E6DFD5;
+  --color-mist: #F3EDE3;
+  --color-stone: #9D9488;
+  --color-obsidian-card: #1B1815;
+  --color-dark-surface: #28231E;
+  --color-slate-mid: #746C62;
+  --color-antique-gold: #8C6A3B;
+  --color-champagne: #D4B47A;
+  --color-sage: #1F6B48;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
-    background-color: #f7f7f8;
-    color: #131316;
+    background-color: #FAF8F4;
+    color: #161412;
   }
 
-  h1, h2, h3, .font-display {
-    font-family: var(--font-sans);
+  h1, .font-display {
+    font-family: var(--font-serif);
+    text-wrap: balance;
+  }
+
+  h2, h3 {
     text-wrap: balance;
   }
 
@@ -58,74 +62,72 @@
   }
 
   :focus-visible {
-    outline: 2px solid #6c47ff;
+    outline: 2px solid #8C6A3B;
     outline-offset: 2px;
   }
 }
 
-/* Clerk Gradient System */
+/* Boutique Atelier Atmospheric Surfaces */
+.bg-atelier-halo,
 .bg-clerk-hero-halo {
   background-image: radial-gradient(
-    189.26% 126.1% at 49.27% 0%,
-    rgba(108, 71, 255, 0) 10%,
-    rgba(255, 249, 99, 0.15) 34%,
-    rgba(98, 72, 246, 0.24) 67.53%,
-    rgba(98, 72, 246, 0) 95.38%
+    140% 110% at 50% 0%,
+    rgba(212, 180, 122, 0.16) 0%,
+    rgba(140, 106, 59, 0.06) 45%,
+    rgba(250, 248, 244, 0) 85%
   );
 }
 
-.bg-clerk-brand-sweep {
-  background-image: linear-gradient(to right, #6c47ff 25%, #5de3ff 75%);
-}
-
+.bg-atelier-dark-radial,
 .bg-clerk-dark-radial {
   background-image: radial-gradient(
-    79.87% 92.91% at 81.25% 12.5%,
-    rgba(255, 255, 255, 0.06) 0%,
-    rgba(25, 25, 27, 0) 100%
+    85% 95% at 85% 10%,
+    rgba(212, 180, 122, 0.14) 0%,
+    rgba(27, 24, 21, 0) 70%
   );
 }
 
-/* Clerk Elevation & Border Shadows */
+/* Boutique Elevation & Border Shadows */
+.shadow-boutique-card,
 .shadow-clerk-card {
-  box-shadow: rgb(217, 217, 222) 0px 0px 0px 0.5px,
-    rgba(0, 0, 0, 0.06) 0px 1px 2px 0px,
-    rgba(0, 0, 0, 0.08) 0px 0px 2px 0px;
+  box-shadow: rgba(22, 20, 18, 0.04) 0px 1px 2px 0px,
+    rgba(22, 20, 18, 0.05) 0px 4px 12px -4px;
 }
 
+.shadow-boutique-deep,
 .shadow-clerk-deep {
-  box-shadow: rgba(0, 0, 0, 0.06) 0px 0px 0px 1px,
-    rgba(0, 0, 0, 0.08) 0px 5px 15px 0px,
-    rgba(47, 48, 55, 0.16) 0px 15px 35px -5px,
-    rgba(34, 42, 53, 0.04) 0px 4px 6px 0px;
+  box-shadow: rgba(22, 20, 18, 0.06) 0px 2px 6px 0px,
+    rgba(22, 20, 18, 0.1) 0px 16px 36px -10px;
 }
 
+.shadow-boutique-modal,
 .shadow-clerk-modal {
-  box-shadow: rgba(0, 0, 0, 0.05) 0px 1px 1px 0px,
-    rgba(34, 42, 53, 0.04) 0px 4px 6px 0px,
-    rgba(47, 48, 55, 0.05) 0px 24px 68px 0px,
-    rgba(0, 0, 0, 0.04) 0px 2px 3px 0px;
+  box-shadow: rgba(22, 20, 18, 0.08) 0px 6px 20px 0px,
+    rgba(22, 20, 18, 0.22) 0px 28px 72px -12px;
 }
 
+.shadow-boutique-dark,
 .shadow-clerk-dark {
-  box-shadow: rgba(255, 255, 255, 0.05) 0px 1px 0px 0px inset,
-    rgba(255, 255, 255, 0.06) 0px 0px 0px 1px inset;
+  box-shadow: rgba(212, 180, 122, 0.14) 0px 1px 0px 0px inset,
+    rgba(255, 255, 255, 0.06) 0px 0px 0px 1px inset,
+    rgba(10, 8, 6, 0.28) 0px 18px 40px -16px;
 }
 
+.shadow-boutique-dark-elevated,
 .shadow-clerk-dark-elevated {
-  box-shadow: rgba(255, 255, 255, 0.06) 0px 1px 0px 0px inset,
+  box-shadow: rgba(212, 180, 122, 0.16) 0px 1px 0px 0px inset,
     rgba(255, 255, 255, 0.08) 0px 0px 0px 1px inset;
 }
 
+.shadow-boutique-gold,
 .shadow-clerk-violet {
-  box-shadow: 0px 1px 2px 0px rgba(108, 71, 255, 0.35),
-    0px 0px 0px 1px rgba(108, 71, 255, 0.9),
+  box-shadow: 0px 2px 6px 0px rgba(140, 106, 59, 0.28),
     inset 0px 1px 0px 0px rgba(255, 255, 255, 0.18);
 }
 
+.shadow-boutique-outline,
 .shadow-clerk-outline {
-  box-shadow: rgb(217, 217, 222) 0px 0px 0px 0.5px,
-    rgba(0, 0, 0, 0.06) 0px 1px 2px 0px;
+  box-shadow: rgba(22, 20, 18, 0.05) 0px 1px 2px 0px;
 }
 
 .tabular-nums {
@@ -153,7 +155,7 @@
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: marquee-smooth 32s linear infinite;
+  animation: marquee-smooth 34s linear infinite;
 }
 
 .animate-marquee:hover {
@@ -164,10 +166,10 @@
   0% {
     opacity: 0;
   }
-  12% {
+  15% {
     opacity: 1;
   }
-  82% {
+  80% {
     opacity: 1;
   }
   100% {
@@ -178,30 +180,30 @@
 @keyframes conc-card-pop {
   0% {
     opacity: 0;
-    transform: scale(0.9) translateY(10px);
+    transform: scale(0.93) translateY(8px);
   }
-  16% {
+  18% {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
-  84% {
+  82% {
     opacity: 1;
     transform: scale(1) translateY(0);
   }
   100% {
     opacity: 0;
-    transform: scale(0.96) translateY(-6px);
+    transform: scale(0.97) translateY(-4px);
   }
 }
 
 @keyframes conc-ring-expand {
   0% {
-    opacity: 0.9;
-    transform: scale(0.45);
+    opacity: 0.85;
+    transform: scale(0.5);
   }
   100% {
     opacity: 0;
-    transform: scale(2.15);
+    transform: scale(2.05);
   }
 }
 
@@ -210,24 +212,21 @@
     opacity: 0;
     transform: translate3d(0, 6px, 0) scale(0.35);
   }
-  20% {
+  22% {
     opacity: 1;
   }
   100% {
     opacity: 0;
-    transform: translate3d(var(--tx, 0px), var(--ty, -40px), 0) scale(1.1);
+    transform: translate3d(var(--tx, 0px), var(--ty, -36px), 0) scale(1.05);
   }
 }
 
 @keyframes conc-core-pulse {
   0% {
-    transform: scale(0.75);
+    transform: scale(0.8);
   }
-  35% {
-    transform: scale(1.08);
-  }
-  65% {
-    transform: scale(0.98);
+  38% {
+    transform: scale(1.06);
   }
   100% {
     transform: scale(1);
@@ -246,44 +245,44 @@
 @keyframes conc-aura-breathe {
   0% {
     opacity: 0.35;
-    transform: scale(0.85);
+    transform: scale(0.88);
   }
-  45% {
-    opacity: 0.95;
-    transform: scale(1.05);
+  50% {
+    opacity: 0.9;
+    transform: scale(1.04);
   }
   100% {
-    opacity: 0.55;
+    opacity: 0.5;
     transform: scale(1);
   }
 }
 
 .animate-conc-backdrop {
-  animation: conc-backdrop-lifecycle 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: conc-backdrop-lifecycle 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-conc-card {
-  animation: conc-card-pop 1.75s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: conc-card-pop 1.05s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-conc-ring {
-  animation: conc-ring-expand 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: conc-ring-expand 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-conc-particle {
-  animation: conc-particle-burst 1.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: conc-particle-burst 0.9s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-conc-core {
-  animation: conc-core-pulse 0.7s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: conc-core-pulse 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
 .animate-conc-bar {
-  animation: conc-bar-grow 0.65s cubic-bezier(0.16, 1, 0.3, 1) 0.12s both;
+  animation: conc-bar-grow 0.48s cubic-bezier(0.16, 1, 0.3, 1) 0.08s both;
 }
 
 .animate-conc-aura {
-  animation: conc-aura-breathe 1.6s ease-out forwards;
+  animation: conc-aura-breathe 1s ease-out forwards;
 }
 
 @media (prefers-reduced-motion: reduce) {
