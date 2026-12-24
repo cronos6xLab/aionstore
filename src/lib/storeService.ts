@@ -3,6 +3,8 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
+  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -62,116 +64,270 @@ export async function checkIsAdminUser(
   }
 }
 
+function mergeStoreConfig(data: Partial<StoreConfig>): StoreConfig {
+  return {
+    ...DEFAULT_STORE_CONFIG,
+    ...data,
+    concPrices: {
+      '30ml': {
+        ...DEFAULT_STORE_CONFIG.concPrices['30ml'],
+        ...(data.concPrices?.['30ml'] ?? {}),
+      },
+      '100ml': {
+        ...DEFAULT_STORE_CONFIG.concPrices['100ml'],
+        ...(data.concPrices?.['100ml'] ?? {}),
+      },
+    },
+    packages: {
+      '30ml': {
+        ...DEFAULT_STORE_CONFIG.packages['30ml'],
+        ...(data.packages?.['30ml'] ?? {}),
+      },
+      '100ml': {
+        ...DEFAULT_STORE_CONFIG.packages['100ml'],
+        ...(data.packages?.['100ml'] ?? {}),
+      },
+    },
+  };
+}
+
 export function subscribeStoreConfig(
   onData: (config: StoreConfig, existsInDb: boolean) => void
 ): Unsubscribe {
   const ref = doc(db, 'storeConfig', 'main');
-  return onSnapshot(
-    ref,
-    (snap) => {
-      if (snap.exists()) {
-        const data = snap.data() as Partial<StoreConfig>;
-        onData(
-          {
-            ...DEFAULT_STORE_CONFIG,
-            ...data,
-            concPrices: {
-              '30ml': {
-                ...DEFAULT_STORE_CONFIG.concPrices['30ml'],
-                ...(data.concPrices?.['30ml'] ?? {}),
-              },
-              '100ml': {
-                ...DEFAULT_STORE_CONFIG.concPrices['100ml'],
-                ...(data.concPrices?.['100ml'] ?? {}),
-              },
-            },
-            packages: {
-              '30ml': {
-                ...DEFAULT_STORE_CONFIG.packages['30ml'],
-                ...(data.packages?.['30ml'] ?? {}),
-              },
-              '100ml': {
-                ...DEFAULT_STORE_CONFIG.packages['100ml'],
-                ...(data.packages?.['100ml'] ?? {}),
-              },
-            },
-          },
-          true
-        );
-      } else {
-        onData(DEFAULT_STORE_CONFIG, false);
+  let disposed = false;
+  let hasServerData = false;
+  let activeUnsub: Unsubscribe | null = null;
+  let retryTimer: number | null = null;
+  let listenerAttempts = 0;
+  let lastFetchMs = 0;
+
+  const fetchFreshFromServer = async (maxAttempts = 3) => {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      if (disposed) return;
+      try {
+        const snap = await getDocFromServer(ref);
+        if (disposed) return;
+        lastFetchMs = Date.now();
+        if (snap.exists()) {
+          hasServerData = true;
+          onData(mergeStoreConfig(snap.data() as Partial<StoreConfig>), true);
+        } else {
+          hasServerData = true;
+          onData(DEFAULT_STORE_CONFIG, false);
+        }
+        return;
+      } catch (err) {
+        if (disposed) return;
+        if (attempt === maxAttempts - 1) {
+          console.warn(
+            'StoreConfig server fetch retry exhausted:',
+            err instanceof Error ? err.message : String(err)
+          );
+          if (!hasServerData) {
+            onData(DEFAULT_STORE_CONFIG, false);
+          }
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
       }
-    },
-    (error) => {
-      console.warn('StoreConfig listener fallback:', error.message);
-      onData(DEFAULT_STORE_CONFIG, false);
     }
-  );
+  };
+
+  const attachListener = () => {
+    if (disposed) return;
+    activeUnsub?.();
+    activeUnsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (disposed) return;
+        listenerAttempts = 0;
+        if (snap.exists()) {
+          hasServerData = true;
+          onData(mergeStoreConfig(snap.data() as Partial<StoreConfig>), true);
+        } else if (!snap.metadata.fromCache) {
+          hasServerData = true;
+          onData(DEFAULT_STORE_CONFIG, false);
+        }
+      },
+      (error) => {
+        if (disposed) return;
+        console.warn('StoreConfig listener warning:', error.message);
+        if (listenerAttempts < 5) {
+          listenerAttempts += 1;
+          const delayMs = Math.min(15000, 1800 * listenerAttempts);
+          retryTimer = window.setTimeout(() => {
+            void fetchFreshFromServer(2);
+            attachListener();
+          }, delayMs);
+        } else if (!hasServerData) {
+          onData(DEFAULT_STORE_CONFIG, false);
+        }
+      }
+    );
+  };
+
+  const handleResume = () => {
+    if (disposed) return;
+    if (document.visibilityState === 'hidden') return;
+    if (Date.now() - lastFetchMs < 5000) return;
+    void fetchFreshFromServer(2);
+  };
+
+  void fetchFreshFromServer(3);
+  attachListener();
+  window.addEventListener('online', handleResume);
+  document.addEventListener('visibilitychange', handleResume);
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    window.removeEventListener('online', handleResume);
+    document.removeEventListener('visibilitychange', handleResume);
+  };
+}
+
+function subscribeResilientCollection<T>(
+  collectionName: string,
+  fallbackData: T[],
+  mapAndSort: (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => T[],
+  onData: (items: T[], fromDb: boolean) => void
+): Unsubscribe {
+  const colRef = collection(db, collectionName);
+  let disposed = false;
+  let hasServerData = false;
+  let activeUnsub: Unsubscribe | null = null;
+  let retryTimer: number | null = null;
+  let listenerAttempts = 0;
+  let lastFetchMs = 0;
+
+  const fetchFreshFromServer = async (maxAttempts = 3) => {
+    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+      if (disposed) return;
+      try {
+        const snap = await getDocsFromServer(colRef);
+        if (disposed) return;
+        lastFetchMs = Date.now();
+        hasServerData = true;
+        if (snap.empty) {
+          onData(fallbackData, false);
+        } else {
+          onData(mapAndSort(snap.docs), true);
+        }
+        return;
+      } catch (err) {
+        if (disposed) return;
+        if (attempt === maxAttempts - 1) {
+          console.warn(
+            `${collectionName} server fetch retry exhausted:`,
+            err instanceof Error ? err.message : String(err)
+          );
+          if (!hasServerData) {
+            onData(fallbackData, false);
+          }
+          return;
+        }
+        await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
+      }
+    }
+  };
+
+  const attachListener = () => {
+    if (disposed) return;
+    activeUnsub?.();
+    activeUnsub = onSnapshot(
+      colRef,
+      (snap) => {
+        if (disposed) return;
+        listenerAttempts = 0;
+        if (snap.empty) {
+          if (!snap.metadata.fromCache) {
+            hasServerData = true;
+            onData(fallbackData, false);
+          }
+          return;
+        }
+        hasServerData = true;
+        onData(mapAndSort(snap.docs), true);
+      },
+      (error) => {
+        if (disposed) return;
+        console.warn(`${collectionName} listener warning:`, error.message);
+        if (listenerAttempts < 5) {
+          listenerAttempts += 1;
+          const delayMs = Math.min(15000, 1800 * listenerAttempts);
+          retryTimer = window.setTimeout(() => {
+            void fetchFreshFromServer(2);
+            attachListener();
+          }, delayMs);
+        } else if (!hasServerData) {
+          onData(fallbackData, false);
+        }
+      }
+    );
+  };
+
+  const handleResume = () => {
+    if (disposed) return;
+    if (document.visibilityState === 'hidden') return;
+    if (Date.now() - lastFetchMs < 5000) return;
+    void fetchFreshFromServer(2);
+  };
+
+  void fetchFreshFromServer(3);
+  attachListener();
+  window.addEventListener('online', handleResume);
+  document.addEventListener('visibilitychange', handleResume);
+
+  return () => {
+    disposed = true;
+    activeUnsub?.();
+    if (retryTimer !== null) window.clearTimeout(retryTimer);
+    window.removeEventListener('online', handleResume);
+    document.removeEventListener('visibilitychange', handleResume);
+  };
 }
 
 export function subscribeAromas(
   onData: (aromas: Aroma[], fromDb: boolean) => void
 ): Unsubscribe {
-  return onSnapshot(
-    collection(db, 'aromas'),
-    (snap) => {
-      if (snap.empty) {
-        onData(DEFAULT_AROMAS, false);
-        return;
-      }
-      const list: Aroma[] = snap.docs
+  return subscribeResilientCollection<Aroma>(
+    'aromas',
+    DEFAULT_AROMAS,
+    (docs) =>
+      docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<Aroma, 'id'>) }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-      onData(list, true);
-    },
-    (error) => {
-      console.warn('Aromas listener fallback:', error.message);
-      onData(DEFAULT_AROMAS, false);
-    }
+        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
+    onData
   );
 }
 
 export function subscribeBottles(
   onData: (bottles: BottleModel[], fromDb: boolean) => void
 ): Unsubscribe {
-  return onSnapshot(
-    collection(db, 'bottles'),
-    (snap) => {
-      if (snap.empty) {
-        onData(DEFAULT_BOTTLES, false);
-        return;
-      }
-      const list: BottleModel[] = snap.docs
+  return subscribeResilientCollection<BottleModel>(
+    'bottles',
+    DEFAULT_BOTTLES,
+    (docs) =>
+      docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<BottleModel, 'id'>) }))
-        .sort((a, b) => a.sortOrder - b.sortOrder);
-      onData(list, true);
-    },
-    (error) => {
-      console.warn('Bottles listener fallback:', error.message);
-      onData(DEFAULT_BOTTLES, false);
-    }
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    onData
   );
 }
 
 export function subscribeBodyCare(
   onData: (products: BodyCareProduct[], fromDb: boolean) => void
 ): Unsubscribe {
-  return onSnapshot(
-    collection(db, 'bodyCare'),
-    (snap) => {
-      if (snap.empty) {
-        onData(DEFAULT_BODY_CARE, false);
-        return;
-      }
-      const list: BodyCareProduct[] = snap.docs
+  return subscribeResilientCollection<BodyCareProduct>(
+    'bodyCare',
+    DEFAULT_BODY_CARE,
+    (docs) =>
+      docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<BodyCareProduct, 'id'>) }))
-        .sort((a, b) => a.sortOrder - b.sortOrder);
-      onData(list, true);
-    },
-    (error) => {
-      console.warn('BodyCare listener fallback:', error.message);
-      onData(DEFAULT_BODY_CARE, false);
-    }
+        .sort((a, b) => a.sortOrder - b.sortOrder),
+    onData
   );
 }
 

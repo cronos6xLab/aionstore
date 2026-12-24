@@ -53,6 +53,11 @@ export default function StorefrontApp() {
   const [aromas, setAromas] = useState<Aroma[]>(DEFAULT_AROMAS);
   const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
   const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
+  const [mediaReady, setMediaReady] = useState({
+    config: false,
+    bottles: false,
+    bodyCare: false,
+  });
   const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
   const communitySeedReviews = useMemo(() => getCommunitySeedReviews(), []);
   const allApprovedReviews = useMemo(() => {
@@ -99,13 +104,27 @@ export default function StorefrontApp() {
       subscribeStoreConfig((c, exists) => {
         setConfig(c);
         setCatalogSeeded(exists);
+        setMediaReady((prev) => (prev.config ? prev : { ...prev, config: true }));
       }),
       subscribeAromas((list) => setAromas(list)),
-      subscribeBottles((list) => setBottles(list)),
-      subscribeBodyCare((list) => setBodyCare(list)),
+      subscribeBottles((list) => {
+        setBottles(list);
+        setMediaReady((prev) => (prev.bottles ? prev : { ...prev, bottles: true }));
+      }),
+      subscribeBodyCare((list) => {
+        setBodyCare(list);
+        setMediaReady((prev) => (prev.bodyCare ? prev : { ...prev, bodyCare: true }));
+      }),
       subscribeApprovedReviews((list) => setApprovedReviews(list)),
     ];
-    return () => unsubs.forEach((u) => u());
+    // Safety fallback if the visitor is completely offline so placeholders never hang forever
+    const fallbackTimer = window.setTimeout(() => {
+      setMediaReady({ config: true, bottles: true, bodyCare: true });
+    }, 4500);
+    return () => {
+      window.clearTimeout(fallbackTimer);
+      unsubs.forEach((u) => u());
+    };
   }, []);
 
   // Support direct link ?codigo=CLI-XXXX-XXXX to load customer order history on another device
@@ -479,8 +498,10 @@ export default function StorefrontApp() {
         {tab === 'perfumes' && (
           <PerfumeConfigurator
             config={config}
+            configLoaded={mediaReady.config}
             aromas={aromas}
             bottles={bottles}
+            bottlesLoaded={mediaReady.bottles}
             cartItems={cartItems}
             approvedReviews={allApprovedReviews}
             appliedCoupon={appliedCoupon}
@@ -499,6 +520,7 @@ export default function StorefrontApp() {
         {tab === 'cuerpo' && (
           <BodyCareSection
             products={bodyCare}
+            productsLoaded={mediaReady.bodyCare}
             aromas={aromas}
             onAddToCart={handleAddToCart}
             onNotify={notify}

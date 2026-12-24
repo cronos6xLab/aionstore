@@ -6,6 +6,7 @@ import { SafeImage } from '../SafeImage';
 
 interface BodyCareSectionProps {
   products: BodyCareProduct[];
+  productsLoaded?: boolean;
   aromas: Aroma[];
   onAddToCart: (item: CartItem) => void;
   onNotify: (msg: string) => void;
@@ -23,6 +24,7 @@ function getFamilyDotColor(family: string): string {
 
 export function BodyCareSection({
   products,
+  productsLoaded = true,
   aromas,
   onAddToCart,
   onNotify,
@@ -142,11 +144,19 @@ export function BodyCareSection({
                 >
                   <div>
                     <div className="aspect-square w-full overflow-hidden bg-[#F5F5F5]">
-                      <SafeImage
-                        src={product.image}
-                        alt={product.name}
-                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                      />
+                      {productsLoaded ? (
+                        <SafeImage
+                          src={product.image}
+                          cacheKey={product.updatedAt}
+                          alt={product.name}
+                          className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                        />
+                      ) : (
+                        <div
+                          className="w-full h-full bg-[#EFEFEF] animate-pulse"
+                          aria-hidden="true"
+                        />
+                      )}
                     </div>
                     <div className="p-4">
                       <h3 className="text-base font-semibold text-[#161412] tracking-[-0.01em] leading-snug mb-1 line-clamp-2">

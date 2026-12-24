@@ -45,8 +45,10 @@ import { ConcentrationBurstOverlay } from './ConcentrationBurstOverlay';
 
 interface PerfumeConfiguratorProps {
   config: StoreConfig;
+  configLoaded?: boolean;
   aromas: Aroma[];
   bottles: BottleModel[];
+  bottlesLoaded?: boolean;
   cartItems: CartItem[];
   approvedReviews: Review[];
   appliedCoupon: PromoCode | null;
@@ -70,8 +72,10 @@ function getFamilySwatchColor(family: string): string {
 
 export function PerfumeConfigurator({
   config,
+  configLoaded = true,
   aromas,
   bottles,
+  bottlesLoaded = true,
   cartItems,
   approvedReviews,
   appliedCoupon,
@@ -625,11 +629,19 @@ export function PerfumeConfigurator({
             <div className="lg:col-span-6">
               <div className="aspect-[16/10] lg:h-full lg:min-h-[320px] w-full overflow-hidden rounded-[18px] bg-[#1B1815] bg-atelier-dark-radial p-2 shadow-boutique-dark">
                 <div className="w-full h-full overflow-hidden rounded-[13px] bg-[#161412]">
-                  <SafeImage
-                    src={config.heroImage}
-                    alt={config.heroTitle}
-                    className="w-full h-full object-cover"
-                  />
+                  {configLoaded ? (
+                    <SafeImage
+                      src={config.heroImage}
+                      cacheKey={config.updatedAt}
+                      alt={config.heroTitle}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      className="w-full h-full bg-[#24201C] animate-pulse"
+                      aria-hidden="true"
+                    />
+                  )}
                 </div>
               </div>
             </div>
@@ -1022,11 +1034,19 @@ export function PerfumeConfigurator({
                               </span>
                             )}
                             <div className="aspect-square w-full overflow-hidden bg-[#F5F5F5]">
-                              <SafeImage
-                                src={bottle.image}
-                                alt={bottle.name}
-                                className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
-                              />
+                              {bottlesLoaded ? (
+                                <SafeImage
+                                  src={bottle.image}
+                                  cacheKey={bottle.updatedAt}
+                                  alt={bottle.name}
+                                  className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-200"
+                                />
+                              ) : (
+                                <div
+                                  className="w-full h-full bg-[#EFEFEF] animate-pulse"
+                                  aria-hidden="true"
+                                />
+                              )}
                             </div>
                             <div className="p-3">
                               <div className="text-[13px] font-semibold text-[#161412] line-clamp-1">
@@ -1984,12 +2004,15 @@ export function PerfumeConfigurator({
             <div className="bg-[#1B1815] bg-atelier-dark-radial rounded-[16px] shadow-boutique-dark p-6 text-white">
               <div className="flex items-center gap-3.5 pb-4 border-b border-white/10">
                 <div className="w-16 h-16 rounded-[10px] overflow-hidden bg-[#2B251F] shadow-boutique-dark-elevated shrink-0 flex items-center justify-center">
-                  {currentBottle ? (
+                  {bottlesLoaded && currentBottle ? (
                     <SafeImage
                       src={currentBottle.image}
+                      cacheKey={currentBottle.updatedAt}
                       alt={currentBottle.name}
                       className="w-full h-full object-cover"
                     />
+                  ) : !bottlesLoaded ? (
+                    <div className="w-full h-full bg-[#2F2923] animate-pulse" aria-hidden="true" />
                   ) : (
                     <Sparkles className="w-5 h-5 text-[#D4B47A]" />
                   )}
