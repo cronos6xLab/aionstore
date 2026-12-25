@@ -21,34 +21,50 @@ function normalizeCacheToken(cacheKey: unknown): string {
   return '';
 }
 
+const SAFE_RASTER_DATA_URI =
+  /^data:image\/(jpeg|jpg|png|webp|gif|avif);base64,[A-Za-z0-9+/=\s]+$/i;
+
 function appendCacheVersion(src: string | undefined, cacheKey: unknown): string | undefined {
-  if (!src) return src;
+  if (!src) return undefined;
   const trimmed = src.trim();
   if (!trimmed) return undefined;
-  // Never alter inline data URIs, blob URLs, or local Vite asset paths
-  if (
-    trimmed.startsWith('data:') ||
-    trimmed.startsWith('blob:') ||
-    trimmed.startsWith('/')
-  ) {
+
+  // Allow safe local relative paths (reject protocol-relative "//evil.com")
+  if (trimmed.startsWith('/')) {
+    return trimmed.startsWith('//') ? undefined : trimmed;
+  }
+
+  // Allow blob URLs generated locally by the browser
+  if (trimmed.startsWith('blob:')) {
     return trimmed;
   }
+
+  // Allow ONLY raster image data URIs (block data:image/svg+xml and non-image data URIs)
+  if (trimmed.startsWith('data:')) {
+    return SAFE_RASTER_DATA_URI.test(trimmed) ? trimmed : undefined;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return undefined;
+  }
+
   const token = normalizeCacheToken(cacheKey);
-  if (!token) return trimmed;
+  if (!token) return parsed.toString();
+
   // Never alter signed URLs (Firebase Storage tokens, AWS S3 signatures, GCS signed URLs)
   if (/[?&](token|Signature|X-Amz-|GoogleAccessId|sig)=/i.test(trimmed)) {
-    return trimmed;
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-      return trimmed;
-    }
-    parsed.searchParams.set('v', token);
     return parsed.toString();
-  } catch {
-    return trimmed;
   }
+
+  parsed.searchParams.set('v', token);
+  return parsed.toString();
 }
 
 export function SafeImage({

@@ -442,18 +442,47 @@ function recalculateVerifiedItems(
   return { ok: true, items: verified };
 }
 
+function isTrustedRequestHost(host: string): boolean {
+  if (!HOST_REGEX.test(host)) return false;
+  const hostname = host.split(':')[0].toLowerCase();
+  if (hostname === 'localhost' || hostname === '127.0.0.1') return true;
+  if (
+    hostname.endsWith('.vercel.app') ||
+    hostname.endsWith('.run.app') ||
+    hostname.endsWith('.aistudio.google.com')
+  ) {
+    return true;
+  }
+  const extraAllowed = (process.env.ALLOWED_HOSTS || '')
+    .split(',')
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  return extraAllowed.includes(hostname);
+}
+
 export function resolveRequestBaseUrl(headers: Record<string, string | string[] | undefined>): string {
   const configuredUrl = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
   if (configuredUrl && /^https?:\/\/[a-zA-Z0-9.-]+(:[0-9]{1,5})?$/.test(configuredUrl)) {
     return configuredUrl;
   }
+
+  // Prefer platform-injected immutable Vercel hostnames over untrusted request headers
+  const vercelProdHost = (process.env.VERCEL_PROJECT_PRODUCTION_URL || '').trim();
+  if (vercelProdHost && HOST_REGEX.test(vercelProdHost)) {
+    return `https://${vercelProdHost}`;
+  }
+  const vercelDeployHost = (process.env.VERCEL_URL || '').trim();
+  if (vercelDeployHost && HOST_REGEX.test(vercelDeployHost)) {
+    return `https://${vercelDeployHost}`;
+  }
+
   const rawForwarded = headers['x-forwarded-host'];
   const forwardedHost = (Array.isArray(rawForwarded) ? rawForwarded[0] : rawForwarded || '')
     .split(',')[0]
     .trim();
   const rawHost = headers.host;
   const host = forwardedHost || (Array.isArray(rawHost) ? rawHost[0] : rawHost || '').trim();
-  if (host && HOST_REGEX.test(host)) {
+  if (host && isTrustedRequestHost(host)) {
     const isLocal = host.startsWith('localhost') || host.startsWith('127.0.0.1');
     const rawProto = headers['x-forwarded-proto'];
     const forwardedProto = (Array.isArray(rawProto) ? rawProto[0] : rawProto || '')
@@ -799,7 +828,21 @@ export async function handleVerifySession(
     }
 
     const rawVoucherUrl = oxxoDetails?.hosted_voucher_url || '';
-    const safeVoucherUrl = rawVoucherUrl.startsWith('https://') ? rawVoucherUrl : '';
+    let safeVoucherUrl = '';
+    if (rawVoucherUrl) {
+      try {
+        const parsedVoucher = new URL(rawVoucherUrl);
+        if (
+          parsedVoucher.protocol === 'https:' &&
+          (parsedVoucher.hostname === 'stripe.com' ||
+            parsedVoucher.hostname.endsWith('.stripe.com'))
+        ) {
+          safeVoucherUrl = parsedVoucher.toString();
+        }
+      } catch {
+        safeVoucherUrl = '';
+      }
+    }
 
     const folio = session.metadata?.folio || session.client_reference_id || '';
     const orderId = session.metadata?.orderId || '';

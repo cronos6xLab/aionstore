@@ -5,19 +5,48 @@ interface Bucket {
 const MAX_TRACKED_KEYS = 2000;
 const buckets = new Map<string, Bucket>();
 
+function getFirstHeader(
+  headers: Record<string, string | string[] | undefined>,
+  name: string
+): string {
+  const raw = headers[name] ?? headers[name.toLowerCase()];
+  if (Array.isArray(raw)) return (raw[0] || '').trim();
+  return (raw || '').trim();
+}
+
 function extractClientIp(
   headers: Record<string, string | string[] | undefined>,
   remoteAddr?: string
 ): string {
-  const rawForwarded = headers['x-forwarded-for'];
-  const forwarded = Array.isArray(rawForwarded) ? rawForwarded[0] : rawForwarded;
-  if (forwarded) {
-    const first = forwarded.split(',')[0]?.trim();
-    if (first) return first.slice(0, 64);
+  // Prefer non-spoofable edge proxy headers set by Vercel / Cloudflare / reverse proxy
+  const vercelForwarded = getFirstHeader(headers, 'x-vercel-forwarded-for');
+  if (vercelForwarded) {
+    const parts = vercelForwarded
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const trustedIp = parts[parts.length - 1];
+    if (trustedIp) return trustedIp.slice(0, 64);
   }
-  const rawReal = headers['x-real-ip'];
-  const realIp = Array.isArray(rawReal) ? rawReal[0] : rawReal;
-  if (realIp && realIp.trim()) return realIp.trim().slice(0, 64);
+
+  const cfConnectingIp = getFirstHeader(headers, 'cf-connecting-ip');
+  if (cfConnectingIp) return cfConnectingIp.slice(0, 64);
+
+  const realIp = getFirstHeader(headers, 'x-real-ip');
+  if (realIp) return realIp.slice(0, 64);
+
+  // Fallback to rightmost X-Forwarded-For entry (appended by the trusted proxy hop),
+  // never index 0 which any client can spoof to bypass rate limiting.
+  const forwarded = getFirstHeader(headers, 'x-forwarded-for');
+  if (forwarded) {
+    const parts = forwarded
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const rightmost = parts[parts.length - 1];
+    if (rightmost) return rightmost.slice(0, 64);
+  }
+
   return (remoteAddr || 'unknown').slice(0, 64);
 }
 

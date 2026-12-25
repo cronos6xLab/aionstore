@@ -12,12 +12,27 @@ type VercelRes = ServerResponse & {
   json: (data: unknown) => void;
 };
 
-async function readRawBody(req: IncomingMessage): Promise<Buffer> {
-  const chunks: Buffer[] = [];
-  for await (const chunk of req) {
-    chunks.push(typeof chunk === 'string' ? Buffer.from(chunk) : chunk);
+const MAX_WEBHOOK_BODY_BYTES = 512 * 1024;
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Payload too large');
+    this.name = 'PayloadTooLargeError';
   }
-  return Buffer.concat(chunks);
+}
+
+async function readRawBody(req: IncomingMessage, maxBytes = MAX_WEBHOOK_BODY_BYTES): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let totalBytes = 0;
+  for await (const chunk of req) {
+    const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+    totalBytes += buf.length;
+    if (totalBytes > maxBytes) {
+      throw new PayloadTooLargeError();
+    }
+    chunks.push(buf);
+  }
+  return Buffer.concat(chunks, totalBytes);
 }
 
 export default async function handler(req: IncomingMessage, res: VercelRes) {
@@ -27,7 +42,17 @@ export default async function handler(req: IncomingMessage, res: VercelRes) {
   }
   const sigHeader = req.headers['stripe-signature'];
   const signature = Array.isArray(sigHeader) ? sigHeader[0] || '' : sigHeader || '';
-  const rawBody = await readRawBody(req);
+  let rawBody: Buffer;
+  try {
+    rawBody = await readRawBody(req);
+  } catch (err) {
+    if (err instanceof PayloadTooLargeError) {
+      res.status(413).json({ error: 'Payload Too Large' });
+      return;
+    }
+    res.status(400).json({ error: 'Invalid request stream' });
+    return;
+  }
   const result = await handleStripeWebhook(rawBody, signature);
   res.status(result.status).json(result.body);
 }

@@ -68,7 +68,7 @@ function parseServiceAccountFromEnv(): {
   }
 }
 
-async function getServiceAccountAccessToken(): Promise<{
+export async function getServiceAccountAccessToken(): Promise<{
   token: string | null;
   error?: string;
 }> {

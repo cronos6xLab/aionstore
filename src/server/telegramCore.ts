@@ -2,6 +2,7 @@ import crypto from 'crypto';
 import firebaseConfig from '../../firebase-applet-config.json' with { type: 'json' };
 import { formatMXN } from '../lib/pricing.ts';
 import type { CartItem, CustomerCheckoutInput, PaymentStatus } from '../types.ts';
+import { getServiceAccountAccessToken } from './firestoreAdminSync.ts';
 
 const BOOTSTRAPPED_ADMIN_EMAIL = 'cronos6xlab@gmail.com';
 const BOT_TOKEN_REGEX = /^[0-9]{6,15}:[A-Za-z0-9_-]{20,80}$/;
@@ -237,16 +238,22 @@ async function fetchStoredTelegramEnvelope(): Promise<StoredTelegramEnvelope | n
   const apiKey = firebaseConfig.apiKey;
   if (!projectId || !apiKey) return null;
 
-  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+  const baseDocUrl = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId
-  )}/databases/${encodeURIComponent(dbId)}/documents/telegramConfig/default?key=${encodeURIComponent(
-    apiKey
-  )}`;
+  )}/databases/${encodeURIComponent(dbId)}/documents/telegramConfig/default`;
+
+  const serviceAuth = await getServiceAccountAccessToken();
+  const url = serviceAuth.token
+    ? baseDocUrl
+    : `${baseDocUrl}?key=${encodeURIComponent(apiKey)}`;
+  const reqHeaders: Record<string, string> = serviceAuth.token
+    ? { Authorization: `Bearer ${serviceAuth.token}` }
+    : {};
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4500);
   try {
-    const resp = await fetch(url, { signal: controller.signal });
+    const resp = await fetch(url, { headers: reqHeaders, signal: controller.signal });
     if (!resp.ok) return null;
     const raw = (await resp.json()) as {
       fields?: Record<

@@ -138,14 +138,15 @@ async function checkTelegramConfigKey(): Promise<SecretCheckItem> {
     };
   }
 
-  if (dedicated.length < 16) {
+  if (dedicated.length < 24 || /^[0-9]+$/.test(dedicated)) {
     return {
       key: 'TELEGRAM_CONFIG_KEY',
       label: 'Clave dedicada (Telegram y Colaboradores)',
       configured: true,
       ok: false,
-      badge: 'Muy corta',
-      message: 'La clave es menor a 16 caracteres. Usa una cadena aleatoria de al menos 32 caracteres.',
+      badge: 'Clave débil',
+      message:
+        'Tu clave actual es corta o solo numérica y podría adivinarse por fuerza bruta. Cámbiala en Vercel por una clave aleatoria de al menos 32 caracteres (letras, números y símbolos) y vuelve a guardar tu bot de Telegram.',
     };
   }
 

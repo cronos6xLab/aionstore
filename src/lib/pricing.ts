@@ -329,14 +329,20 @@ export function buildCustomerFollowUpUrl(order: Order): string {
   return `https://wa.me/${fullPhone}?text=${encodeURIComponent(text)}`;
 }
 
+function escapeCsvCell(val: unknown): string {
+  let str = String(val ?? '');
+  // Neutralize spreadsheet formula triggers (=, +, -, @, tab, CR) even after leading whitespace
+  if (/^[\s]*[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (str.includes(',') || str.includes('"') || str.includes('\n') || str.includes('\r')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
 export function exportOrdersToCsv(orders: Order[]): string {
-  const escape = (val: unknown) => {
-    const str = String(val ?? '');
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
+  const escape = escapeCsvCell;
   const header =
     'folio,fecha,cliente,telefono,direccion,articulos,cupon,subtotal,descuento,envio,total,estado,paqueteria,guia_rastreo,notas_admin';
   const rows = orders.map((o) => {
@@ -453,13 +459,7 @@ export function parseAromasCsv(
 }
 
 export function exportAromasToCsv(aromas: Aroma[]): string {
-  const escape = (val: string) => {
-    const str = String(val ?? '');
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
+  const escape = escapeCsvCell;
   const header = 'codigo,nombre,brand,familia,caracter_energetico,available';
   const rows = aromas.map((a) =>
     [

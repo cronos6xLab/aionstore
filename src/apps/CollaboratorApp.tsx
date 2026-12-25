@@ -28,7 +28,7 @@ interface CollaboratorAppProps {
   onNavigateStore: () => void;
 }
 
-const SESSION_STORAGE_KEY = 'aion_colab_access_code';
+const LEGACY_SESSION_STORAGE_KEY = 'aion_colab_access_code';
 
 type SalesFilter = 'all' | 'confirmed' | 'pending' | 'cancelled';
 
@@ -161,16 +161,28 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
     );
   };
 
-  // Restore session from sessionStorage or URL query ?code=...
+  // Auto-authenticate if opened with ?code=... and immediately scrub the URL bar
   useEffect(() => {
     let cancelled = false;
     const init = async () => {
       try {
+        // Clear any legacy secret previously persisted in browser storage
+        try {
+          window.sessionStorage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+        } catch {
+          // Ignore storage restrictions
+        }
+
         const urlParams = new URLSearchParams(window.location.search);
         const queryCode = urlParams.get('code');
-        const savedCode = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
-        const candidate = normalizeAccessCode(queryCode || savedCode || '');
+        if (queryCode !== null) {
+          urlParams.delete('code');
+          const remaining = urlParams.toString();
+          const cleanUrl = `${window.location.pathname}${remaining ? `?${remaining}` : ''}${window.location.hash}`;
+          window.history.replaceState({}, '', cleanUrl);
+        }
 
+        const candidate = normalizeAccessCode(queryCode || '');
         if (candidate.length >= 6) {
           const authRes = await authenticateCollaboratorCode(candidate);
           if (!cancelled && authRes.ok && authRes.collaborator && authRes.channelId) {
@@ -178,14 +190,8 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
             setLinkedPromo(authRes.linkedPromo ?? null);
             setChannelId(authRes.channelId);
             setActiveCode(authRes.collaborator.accessCode);
-            window.sessionStorage.setItem(SESSION_STORAGE_KEY, authRes.collaborator.accessCode);
-          } else if (!cancelled) {
-            if (savedCode) {
-              window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
-            }
-            if (queryCode && authRes.error) {
-              setErrorMsg(authRes.error);
-            }
+          } else if (!cancelled && queryCode && authRes.error) {
+            setErrorMsg(authRes.error);
           }
         }
       } catch {
@@ -208,7 +214,6 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
       doc(db, 'collaborators', activeCode),
       (snap) => {
         if (!snap.exists()) {
-          window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
           setCollaborator(null);
           setLinkedPromo(null);
           setChannelId(null);
@@ -218,7 +223,6 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
         }
         const data = { id: snap.id, ...(snap.data() as Omit<Collaborator, 'id'>) };
         if (!data.active) {
-          window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
           setCollaborator(null);
           setLinkedPromo(null);
           setChannelId(null);
@@ -287,7 +291,6 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
         );
         return;
       }
-      window.sessionStorage.setItem(SESSION_STORAGE_KEY, authRes.collaborator.accessCode);
       setCollaborator(authRes.collaborator);
       setLinkedPromo(authRes.linkedPromo ?? null);
       setChannelId(authRes.channelId);
@@ -301,7 +304,11 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
   };
 
   const handleSignOut = () => {
-    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+    try {
+      window.sessionStorage.removeItem(LEGACY_SESSION_STORAGE_KEY);
+    } catch {
+      // Ignore storage restrictions
+    }
     setCollaborator(null);
     setLinkedPromo(null);
     setChannelId(null);
