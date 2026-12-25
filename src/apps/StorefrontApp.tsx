@@ -58,6 +58,7 @@ export default function StorefrontApp() {
     config: false,
     bottles: false,
     bodyCare: false,
+    aromas: false,
   });
   const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
   const communitySeedReviews = useMemo(() => getCommunitySeedReviews(), []);
@@ -107,7 +108,13 @@ export default function StorefrontApp() {
         setCatalogSeeded(exists);
         setMediaReady((prev) => (prev.config ? prev : { ...prev, config: true }));
       }),
-      subscribeAromas((list) => setAromas(list)),
+      subscribeAromas(
+        (list) => {
+          setAromas(list);
+          setMediaReady((prev) => (prev.aromas ? prev : { ...prev, aromas: true }));
+        },
+        { realtime: false }
+      ),
       subscribeBottles((list) => {
         setBottles(list);
         setMediaReady((prev) => (prev.bottles ? prev : { ...prev, bottles: true }));
@@ -118,10 +125,10 @@ export default function StorefrontApp() {
       }),
       subscribeApprovedReviews((list) => setApprovedReviews(list)),
     ];
-    // Safety fallback if the visitor is completely offline so placeholders never hang forever
+    // Safety fallback only if the visitor is completely offline for 14s
     const fallbackTimer = window.setTimeout(() => {
-      setMediaReady({ config: true, bottles: true, bodyCare: true });
-    }, 4500);
+      setMediaReady({ config: true, bottles: true, bodyCare: true, aromas: true });
+    }, 14000);
     return () => {
       window.clearTimeout(fallbackTimer);
       unsubs.forEach((u) => u());
@@ -525,6 +532,7 @@ export default function StorefrontApp() {
             config={config}
             configLoaded={mediaReady.config}
             aromas={aromas}
+            aromasLoaded={mediaReady.aromas}
             approvedReviews={allApprovedReviews}
             onStartConfigure={() => handleSelectTab('perfumes')}
             onOpenBodyCare={() => handleSelectTab('cuerpo')}

@@ -8,6 +8,7 @@ interface StorefrontHomeProps {
   config: StoreConfig;
   configLoaded: boolean;
   aromas: Aroma[];
+  aromasLoaded: boolean;
   approvedReviews: Review[];
   onStartConfigure: () => void;
   onOpenBodyCare: () => void;
@@ -18,6 +19,7 @@ export function StorefrontHome({
   config,
   configLoaded,
   aromas,
+  aromasLoaded,
   approvedReviews,
   onStartConfigure,
   onOpenBodyCare,
@@ -96,7 +98,9 @@ export function StorefrontHome({
                 <span>Envío gratis desde {formatMXN(config.freeShippingThreshold)}</span>
                 <span className="text-[#D4D4D4]" aria-hidden="true">·</span>
                 <span className="font-medium tabular-nums text-[#161412]">
-                  {availableAromasCount} aromas disponibles
+                  {aromasLoaded
+                    ? `${availableAromasCount} aromas disponibles`
+                    : 'Catálogo completo disponible'}
                 </span>
               </div>
             </div>
@@ -139,7 +143,9 @@ export function StorefrontHome({
                 Perfumes a medida
               </h2>
               <p className="text-sm text-[#555555] leading-relaxed mt-1.5">
-                Elige tamaño, concentración (24% a 50%), frasco y selecciona entre {availableAromasCount} aromas.
+                {aromasLoaded
+                  ? `Elige tamaño, concentración (24% a 50%), frasco y selecciona entre ${availableAromasCount} aromas.`
+                  : 'Elige tamaño, concentración (24% a 50%), frasco y selecciona tu fragancia favorita.'}
               </p>
             </div>
             <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#161412] group-hover:text-[#8C6A3B] transition-colors">

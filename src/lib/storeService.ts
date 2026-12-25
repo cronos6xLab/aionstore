@@ -44,8 +44,148 @@ import type {
   ReviewStatus,
   StoreConfig,
 } from '../types';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { db, handleFirestoreError, OperationType } from './firebase';
 import { generateOrderFolio, sanitizeDocId } from './pricing';
+
+interface FirestoreRestValue {
+  stringValue?: string;
+  integerValue?: string;
+  doubleValue?: number;
+  booleanValue?: boolean;
+  timestampValue?: string;
+  nullValue?: null;
+  arrayValue?: { values?: FirestoreRestValue[] };
+  mapValue?: { fields?: Record<string, FirestoreRestValue> };
+}
+
+interface FirestoreRestDoc {
+  name?: string;
+  fields?: Record<string, FirestoreRestValue>;
+}
+
+function decodeRestValue(val: FirestoreRestValue | undefined): unknown {
+  if (!val) return undefined;
+  if ('nullValue' in val) return null;
+  if ('stringValue' in val) return val.stringValue;
+  if ('booleanValue' in val) return val.booleanValue;
+  if ('doubleValue' in val) return Number(val.doubleValue);
+  if ('integerValue' in val) return Number(val.integerValue);
+  if ('timestampValue' in val && typeof val.timestampValue === 'string') {
+    const d = new Date(val.timestampValue);
+    return Number.isNaN(d.getTime()) ? val.timestampValue : d;
+  }
+  if ('arrayValue' in val) {
+    return (val.arrayValue?.values || []).map((v) => decodeRestValue(v));
+  }
+  if ('mapValue' in val) {
+    const out: Record<string, unknown> = {};
+    const fields = val.mapValue?.fields || {};
+    for (const [k, v] of Object.entries(fields)) {
+      out[k] = decodeRestValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function decodeRestDoc(docObj: FirestoreRestDoc): { id: string; data: Record<string, unknown> } {
+  const id = docObj.name ? docObj.name.split('/').pop() || '' : '';
+  const data: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(docObj.fields || {})) {
+    data[k] = decodeRestValue(v);
+  }
+  return { id, data };
+}
+
+async function fetchFirestoreDocRest(
+  relativePath: string,
+  timeoutMs = 10000
+): Promise<
+  | { status: 'ok'; data: Record<string, unknown> }
+  | { status: 'not_found' }
+  | { status: 'error' }
+> {
+  const projectId = firebaseConfig.projectId;
+  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
+  const apiKey = firebaseConfig.apiKey;
+  if (!projectId || !apiKey) return { status: 'error' };
+
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents/${relativePath}?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method: 'GET',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (resp.status === 404) return { status: 'not_found' };
+    if (!resp.ok) return { status: 'error' };
+    const json = (await resp.json()) as FirestoreRestDoc;
+    if (!json || !json.fields) return { status: 'not_found' };
+    return { status: 'ok', data: decodeRestDoc(json).data };
+  } catch {
+    return { status: 'error' };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function fetchFirestoreCollectionRest(
+  collectionId: string,
+  timeoutMs = 15000
+): Promise<
+  | { status: 'ok'; docs: Array<{ id: string; data: () => Record<string, unknown> }> }
+  | { status: 'error' }
+> {
+  const projectId = firebaseConfig.projectId;
+  const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
+  const apiKey = firebaseConfig.apiKey;
+  if (!projectId || !apiKey) return { status: 'error' };
+
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents:runQuery?key=${encodeURIComponent(
+    apiKey
+  )}`;
+
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId }],
+        },
+      }),
+      signal: controller.signal,
+    });
+    if (!resp.ok) return { status: 'error' };
+    const rows = (await resp.json()) as Array<{ document?: FirestoreRestDoc }>;
+    if (!Array.isArray(rows)) return { status: 'error' };
+    const docs = rows
+      .map((row) => row?.document)
+      .filter((d): d is FirestoreRestDoc => Boolean(d && d.fields))
+      .map((d) => {
+        const decoded = decodeRestDoc(d);
+        return { id: decoded.id, data: () => decoded.data };
+      });
+    return { status: 'ok', docs };
+  } catch {
+    return { status: 'error' };
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'cronos6xlab@gmail.com';
 
@@ -99,21 +239,39 @@ export function subscribeStoreConfig(
   let hasServerData = false;
   let activeUnsub: Unsubscribe | null = null;
   let retryTimer: number | null = null;
+  let listenerStartTimer: number | null = null;
   let listenerAttempts = 0;
   let lastFetchMs = 0;
 
-  const fetchFreshFromServer = async (maxAttempts = 3) => {
+  const fetchFreshFromServer = async (maxAttempts = 4) => {
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (disposed) return;
+
+      // Primary fast path: direct HTTPS REST (no WebChannel stall on iOS Safari / mobile networks)
+      const restRes = await fetchFirestoreDocRest('storeConfig/main', 9000);
+      if (disposed) return;
+      if (restRes.status === 'ok') {
+        lastFetchMs = Date.now();
+        hasServerData = true;
+        onData(mergeStoreConfig(restRes.data as Partial<StoreConfig>), true);
+        return;
+      }
+      if (restRes.status === 'not_found') {
+        lastFetchMs = Date.now();
+        hasServerData = true;
+        onData(DEFAULT_STORE_CONFIG, false);
+        return;
+      }
+
+      // Secondary fallback via Firestore SDK
       try {
         const snap = await getDocFromServer(ref);
         if (disposed) return;
         lastFetchMs = Date.now();
+        hasServerData = true;
         if (snap.exists()) {
-          hasServerData = true;
           onData(mergeStoreConfig(snap.data() as Partial<StoreConfig>), true);
         } else {
-          hasServerData = true;
           onData(DEFAULT_STORE_CONFIG, false);
         }
         return;
@@ -174,8 +332,10 @@ export function subscribeStoreConfig(
     void fetchFreshFromServer(2);
   };
 
-  void fetchFreshFromServer(3);
-  attachListener();
+  void fetchFreshFromServer(4);
+  listenerStartTimer = window.setTimeout(() => {
+    attachListener();
+  }, 200);
   window.addEventListener('online', handleResume);
   document.addEventListener('visibilitychange', handleResume);
 
@@ -183,6 +343,7 @@ export function subscribeStoreConfig(
     disposed = true;
     activeUnsub?.();
     if (retryTimer !== null) window.clearTimeout(retryTimer);
+    if (listenerStartTimer !== null) window.clearTimeout(listenerStartTimer);
     window.removeEventListener('online', handleResume);
     document.removeEventListener('visibilitychange', handleResume);
   };
@@ -192,19 +353,39 @@ function subscribeResilientCollection<T>(
   collectionName: string,
   fallbackData: T[],
   mapAndSort: (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => T[],
-  onData: (items: T[], fromDb: boolean) => void
+  onData: (items: T[], fromDb: boolean) => void,
+  options?: { realtime?: boolean; timeoutMs?: number }
 ): Unsubscribe {
+  const enableRealtime = options?.realtime !== false;
+  const timeoutMs = options?.timeoutMs ?? 15000;
   const colRef = collection(db, collectionName);
   let disposed = false;
   let hasServerData = false;
   let activeUnsub: Unsubscribe | null = null;
   let retryTimer: number | null = null;
+  let listenerStartTimer: number | null = null;
   let listenerAttempts = 0;
   let lastFetchMs = 0;
 
-  const fetchFreshFromServer = async (maxAttempts = 3) => {
+  const fetchFreshFromServer = async (maxAttempts = 4) => {
     for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
       if (disposed) return;
+
+      // Primary fast path: independent HTTP/2 REST runQuery (never blocked by other collections)
+      const restRes = await fetchFirestoreCollectionRest(collectionName, timeoutMs);
+      if (disposed) return;
+      if (restRes.status === 'ok') {
+        lastFetchMs = Date.now();
+        hasServerData = true;
+        if (restRes.docs.length === 0) {
+          onData(fallbackData, false);
+        } else {
+          onData(mapAndSort(restRes.docs), true);
+        }
+        return;
+      }
+
+      // Secondary fallback via Firestore SDK
       try {
         const snap = await getDocsFromServer(colRef);
         if (disposed) return;
@@ -234,7 +415,7 @@ function subscribeResilientCollection<T>(
   };
 
   const attachListener = () => {
-    if (disposed) return;
+    if (disposed || !enableRealtime) return;
     activeUnsub?.();
     activeUnsub = onSnapshot(
       colRef,
@@ -275,8 +456,12 @@ function subscribeResilientCollection<T>(
     void fetchFreshFromServer(2);
   };
 
-  void fetchFreshFromServer(3);
-  attachListener();
+  void fetchFreshFromServer(4);
+  if (enableRealtime) {
+    listenerStartTimer = window.setTimeout(() => {
+      attachListener();
+    }, 300);
+  }
   window.addEventListener('online', handleResume);
   document.addEventListener('visibilitychange', handleResume);
 
@@ -284,13 +469,15 @@ function subscribeResilientCollection<T>(
     disposed = true;
     activeUnsub?.();
     if (retryTimer !== null) window.clearTimeout(retryTimer);
+    if (listenerStartTimer !== null) window.clearTimeout(listenerStartTimer);
     window.removeEventListener('online', handleResume);
     document.removeEventListener('visibilitychange', handleResume);
   };
 }
 
 export function subscribeAromas(
-  onData: (aromas: Aroma[], fromDb: boolean) => void
+  onData: (aromas: Aroma[], fromDb: boolean) => void,
+  options?: { realtime?: boolean }
 ): Unsubscribe {
   return subscribeResilientCollection<Aroma>(
     'aromas',
@@ -299,7 +486,8 @@ export function subscribeAromas(
       docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<Aroma, 'id'>) }))
         .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
-    onData
+    onData,
+    { realtime: options?.realtime, timeoutMs: 20000 }
   );
 }
 
