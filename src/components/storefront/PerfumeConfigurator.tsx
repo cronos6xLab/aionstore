@@ -1885,6 +1885,53 @@ export function PerfumeConfigurator({
                     </>
                   )}
                 </div>
+
+                {/* Inline Add-to-Cart Action Bar right after Coupons */}
+                <div className="bg-white rounded-[16px] border border-[#E5E5E5] shadow-boutique-card p-4 sm:p-5 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => goToStep(2)}
+                      aria-label="Volver al paso anterior"
+                      className="w-11 h-11 rounded-[10px] border border-[#E5E5E5] bg-white hover:bg-[#F7F7F7] flex items-center justify-center text-[#161412] active:scale-95 transition-all shrink-0 cursor-pointer"
+                    >
+                      <ArrowLeft className="w-4 h-4" />
+                    </button>
+                    <div className="min-w-0">
+                      <div className="text-xs text-[#555555] truncate">
+                        {effectiveMode === 'package'
+                          ? `Paquete ${packageRule.required}×${packageRule.payFor} · ${size}`
+                          : `${selectedAroma?.nombre || 'Tu perfume'} · ×${quantity}`}
+                      </div>
+                      <div className="flex flex-wrap items-baseline gap-1.5 leading-tight tabular-nums mt-0.5">
+                        <span className="text-2xl font-bold text-[#161412]">
+                          {formatMXN(liveFinalTotal)}
+                        </span>
+                        {liveDiscount > 0 && appliedCoupon && (
+                          <>
+                            <span className="text-xs text-[#737373] line-through">
+                              {formatMXN(liveTotal)}
+                            </span>
+                            <span className="text-xs font-semibold text-[#1F6B48]">
+                              -{formatMXN(liveDiscount)}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleGoNext}
+                    className="w-full sm:w-auto min-h-[46px] px-6 py-2.5 bg-[#161412] hover:bg-[#2B2621] active:scale-[0.98] text-white text-sm font-medium rounded-[10px] shadow-boutique-card transition-all inline-flex items-center justify-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ShoppingBag className="w-4 h-4 text-[#D4B47A]" />
+                    <span>
+                      {effectiveMode === 'package' ? 'Añadir paquete' : 'Añadir al carrito'}
+                    </span>
+                  </button>
+                </div>
               </div>
             )}
           </div>
