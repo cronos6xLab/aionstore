@@ -129,7 +129,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
   return (
     <section
       id="resenas"
-      className="bg-[#161412] text-white py-16 sm:py-20 px-4 sm:px-6 lg:px-8 scroll-mt-16"
+      className="bg-[#161412] text-white min-h-[calc(100vh-140px)] py-10 sm:py-14 px-4 sm:px-6 lg:px-8"
     >
       <div className="max-w-[1200px] mx-auto">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
@@ -137,9 +137,9 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
             <span className="inline-block text-[11px] font-semibold uppercase tracking-[0.16em] text-[#D4B47A] mb-2">
               Comunidad Aion
             </span>
-            <h2 className="font-serif text-3xl sm:text-[42px] font-semibold text-white tracking-[-0.015em] leading-[1.08]">
+            <h1 className="font-serif text-3xl sm:text-[42px] font-semibold text-white tracking-[-0.015em] leading-[1.08]">
               Reseñas de clientes
-            </h2>
+            </h1>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-[#A3A3A3] mt-2">
               {averageRating ? (
                 <>

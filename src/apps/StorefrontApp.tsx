@@ -9,6 +9,7 @@ import { PaymentResultModal } from '../components/storefront/PaymentResultModal'
 import { PerfumeConfigurator } from '../components/storefront/PerfumeConfigurator';
 import { PrivacyPolicyModal } from '../components/storefront/PrivacyPolicyModal';
 import { ReviewsSection } from '../components/storefront/ReviewsSection';
+import { StorefrontHome } from '../components/storefront/StorefrontHome';
 import {
   DEFAULT_AROMAS,
   DEFAULT_BODY_CARE,
@@ -42,10 +43,10 @@ import type {
 
 const CART_STORAGE_KEY = 'aion_perfumes_cart_v2';
 
-type StorefrontTab = 'perfumes' | 'cuerpo';
+type StorefrontTab = 'inicio' | 'perfumes' | 'cuerpo' | 'resenas';
 
 export default function StorefrontApp() {
-  const [tab, setTab] = useState<StorefrontTab>('perfumes');
+  const [tab, setTab] = useState<StorefrontTab>('inicio');
   const [showAnnouncement, setShowAnnouncement] = useState(true);
 
   const [config, setConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
@@ -239,17 +240,14 @@ export default function StorefrontApp() {
     );
   };
 
-  const handleOpenBodyCare = () => {
-    setTab('cuerpo');
+  const handleSelectTab = (nextTab: StorefrontTab) => {
+    setTab(nextTab);
     setCartOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleScrollToReviews = () => {
-    const el = document.getElementById('resenas');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
+  const handleOpenBodyCare = () => {
+    handleSelectTab('cuerpo');
   };
 
   const handleApplyCoupon = async (
@@ -382,21 +380,29 @@ export default function StorefrontApp() {
           {/* Zone 1: Brand Logo */}
           <button
             type="button"
-            onClick={() => {
-              setTab('perfumes');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
+            onClick={() => handleSelectTab('inicio')}
             aria-label="Aion Parfum Inicio"
             className="inline-flex items-center whitespace-nowrap shrink-0 cursor-pointer min-h-[42px] py-1"
           >
             <BrandLogo variant="light" className="h-8 sm:h-10" />
           </button>
 
-          {/* Zone 2: Focused 4-Link Boutique Nav */}
+          {/* Zone 2: Focused 5-Link Boutique Nav */}
           <nav className="hidden md:flex items-center gap-1.5 text-sm font-medium text-[#555555]">
             <button
               type="button"
-              onClick={() => setTab('perfumes')}
+              onClick={() => handleSelectTab('inicio')}
+              className={`px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                tab === 'inicio'
+                  ? 'bg-[#F5F5F5] text-[#161412] font-semibold'
+                  : 'hover:bg-[#F7F7F7] hover:text-[#161412]'
+              }`}
+            >
+              Inicio
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectTab('perfumes')}
               className={`px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === 'perfumes'
                   ? 'bg-[#F5F5F5] text-[#161412] font-semibold'
@@ -407,7 +413,7 @@ export default function StorefrontApp() {
             </button>
             <button
               type="button"
-              onClick={() => setTab('cuerpo')}
+              onClick={() => handleSelectTab('cuerpo')}
               className={`px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                 tab === 'cuerpo'
                   ? 'bg-[#F5F5F5] text-[#161412] font-semibold'
@@ -418,8 +424,12 @@ export default function StorefrontApp() {
             </button>
             <button
               type="button"
-              onClick={handleScrollToReviews}
-              className="px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 hover:bg-[#F7F7F7] hover:text-[#161412] transition-colors cursor-pointer"
+              onClick={() => handleSelectTab('resenas')}
+              className={`px-3.5 py-1.5 rounded-[8px] whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                tab === 'resenas'
+                  ? 'bg-[#F5F5F5] text-[#161412] font-semibold'
+                  : 'hover:bg-[#F7F7F7] hover:text-[#161412]'
+              }`}
             >
               Reseñas
             </button>
@@ -452,12 +462,23 @@ export default function StorefrontApp() {
       </header>
 
       {/* Compact Mobile Category Switcher */}
-      <div className="md:hidden bg-white px-4 py-2 border-b border-[#E5E5E5]">
-        <div className="grid grid-cols-4 gap-1 p-1 bg-[#F7F7F7] rounded-[10px] border border-[#E5E5E5]">
+      <div className="md:hidden bg-white px-3 py-2 border-b border-[#E5E5E5]">
+        <div className="grid grid-cols-5 gap-1 p-1 bg-[#F7F7F7] rounded-[10px] border border-[#E5E5E5]">
           <button
             type="button"
-            onClick={() => setTab('perfumes')}
-            className={`min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            onClick={() => handleSelectTab('inicio')}
+            className={`min-h-[34px] px-1 py-1 rounded-[7px] text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              tab === 'inicio'
+                ? 'bg-[#161412] text-white'
+                : 'text-[#555555] hover:bg-white'
+            }`}
+          >
+            Inicio
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSelectTab('perfumes')}
+            className={`min-h-[34px] px-1 py-1 rounded-[7px] text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'perfumes'
                 ? 'bg-[#161412] text-white'
                 : 'text-[#555555] hover:bg-white'
@@ -467,8 +488,8 @@ export default function StorefrontApp() {
           </button>
           <button
             type="button"
-            onClick={() => setTab('cuerpo')}
-            className={`min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+            onClick={() => handleSelectTab('cuerpo')}
+            className={`min-h-[34px] px-1 py-1 rounded-[7px] text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
               tab === 'cuerpo'
                 ? 'bg-[#161412] text-white'
                 : 'text-[#555555] hover:bg-white'
@@ -478,32 +499,46 @@ export default function StorefrontApp() {
           </button>
           <button
             type="button"
-            onClick={handleScrollToReviews}
-            className="min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium text-[#555555] hover:bg-white flex items-center justify-center whitespace-nowrap cursor-pointer"
+            onClick={() => handleSelectTab('resenas')}
+            className={`min-h-[34px] px-1 py-1 rounded-[7px] text-[11px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+              tab === 'resenas'
+                ? 'bg-[#161412] text-white'
+                : 'text-[#555555] hover:bg-white'
+            }`}
           >
             Reseñas
           </button>
           <button
             type="button"
             onClick={() => setMyOrdersOpen(true)}
-            className="min-h-[34px] px-2 py-1 rounded-[7px] text-xs font-medium text-[#161412] hover:bg-white inline-flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer"
+            className="min-h-[34px] px-1 py-1 rounded-[7px] text-[11px] font-medium text-[#161412] hover:bg-white inline-flex items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer"
           >
-            <Package className="w-3.5 h-3.5 text-[#8C6A3B] shrink-0" />
+            <Package className="w-3 h-3 text-[#8C6A3B] shrink-0" />
             <span>Pedidos</span>
           </button>
         </div>
       </div>
 
       <main className="flex-1">
+        {tab === 'inicio' && (
+          <StorefrontHome
+            config={config}
+            configLoaded={mediaReady.config}
+            aromas={aromas}
+            approvedReviews={allApprovedReviews}
+            onStartConfigure={() => handleSelectTab('perfumes')}
+            onOpenBodyCare={() => handleSelectTab('cuerpo')}
+            onOpenReviews={() => handleSelectTab('resenas')}
+          />
+        )}
+
         {tab === 'perfumes' && (
           <PerfumeConfigurator
             config={config}
-            configLoaded={mediaReady.config}
             aromas={aromas}
             bottles={bottles}
             bottlesLoaded={mediaReady.bottles}
             cartItems={cartItems}
-            approvedReviews={allApprovedReviews}
             appliedCoupon={appliedCoupon}
             onApplyCoupon={handleApplyCoupon}
             onRemoveCoupon={() => {
@@ -511,7 +546,6 @@ export default function StorefrontApp() {
               notify('Código eliminado');
             }}
             onAddToCart={handleAddToCart}
-            onOpenBodyCare={handleOpenBodyCare}
             onOpenAvailabilityInfo={() => setInfoModal('availability')}
             onNotify={notify}
           />
@@ -527,15 +561,21 @@ export default function StorefrontApp() {
           />
         )}
 
-        <ReviewsSection
-          reviews={allApprovedReviews}
-          aromas={aromas}
-          onNotify={notify}
-        />
+        {tab === 'resenas' && (
+          <ReviewsSection
+            reviews={allApprovedReviews}
+            aromas={aromas}
+            onNotify={notify}
+          />
+        )}
       </main>
 
       {/* Quiet Pure White Footer */}
-      <footer className="border-t border-[#E5E5E5] bg-white py-10 px-4 sm:px-6 lg:px-8 mt-auto mb-16 lg:mb-0">
+      <footer
+        className={`border-t border-[#E5E5E5] bg-white py-10 px-4 sm:px-6 lg:px-8 mt-auto ${
+          tab === 'perfumes' ? 'mb-16 lg:mb-0' : ''
+        }`}
+      >
         <div className="max-w-[1200px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-5 text-sm text-[#555555]">
           <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-2">
             <BrandLogo variant="light" className="h-8" />

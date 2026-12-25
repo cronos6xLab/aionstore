@@ -16,7 +16,6 @@ import {
   Search,
   ShoppingBag,
   Sparkles,
-  Star,
   Tag,
   Truck,
   X,
@@ -37,7 +36,6 @@ import type {
   ConcentrationMeta,
   PromoAromaSelection,
   PromoCode,
-  Review,
   StoreConfig,
 } from '../../types';
 import { SafeImage } from '../SafeImage';
@@ -45,17 +43,14 @@ import { ConcentrationBurstOverlay } from './ConcentrationBurstOverlay';
 
 interface PerfumeConfiguratorProps {
   config: StoreConfig;
-  configLoaded?: boolean;
   aromas: Aroma[];
   bottles: BottleModel[];
   bottlesLoaded?: boolean;
   cartItems: CartItem[];
-  approvedReviews: Review[];
   appliedCoupon: PromoCode | null;
   onApplyCoupon: (code: string) => Promise<{ ok: boolean; message: string }>;
   onRemoveCoupon: () => void;
   onAddToCart: (item: CartItem) => void;
-  onOpenBodyCare: () => void;
   onOpenAvailabilityInfo: () => void;
   onNotify: (message: string) => void;
 }
@@ -72,17 +67,14 @@ function getFamilySwatchColor(family: string): string {
 
 export function PerfumeConfigurator({
   config,
-  configLoaded = true,
   aromas,
   bottles,
   bottlesLoaded = true,
   cartItems,
-  approvedReviews,
   appliedCoupon,
   onApplyCoupon,
   onRemoveCoupon,
   onAddToCart,
-  onOpenBodyCare,
   onOpenAvailabilityInfo,
   onNotify,
 }: PerfumeConfiguratorProps) {
@@ -325,14 +317,6 @@ export function PerfumeConfigurator({
   const showingFeaturedOnly =
     !showAllAromas && !hasActiveAromaFilters && filteredAromas.length > featuredAromas.length;
 
-  const reviewsAverage = useMemo(() => {
-    if (approvedReviews.length === 0) return null;
-    const sum = approvedReviews.reduce((acc, r) => acc + (r.rating || 5), 0);
-    const avg = sum / approvedReviews.length;
-    if (avg >= 5) return '5.0';
-    return (Math.floor(avg * 10) / 10).toFixed(1);
-  }, [approvedReviews]);
-
   const handleSizeChange = (newSize: BottleSize) => {
     if (newSize === size) return;
     setSize(newSize);
@@ -547,11 +531,6 @@ export function PerfumeConfigurator({
     ? Math.min(100, (projectedSubtotal / config.freeShippingThreshold) * 100)
     : 100;
 
-  const availableAromasCount = useMemo(
-    () => aromas.filter((a) => a.available).length,
-    [aromas]
-  );
-
   return (
     <div className="pb-28 lg:pb-20">
       <ConcentrationBurstOverlay
@@ -560,96 +539,7 @@ export function PerfumeConfigurator({
         onComplete={handleClearConcBurst}
       />
 
-      {/* Boutique Atelier Hero Band */}
-      <section
-        className={`${
-          step === 1 ? 'block' : 'hidden lg:block'
-        } bg-atelier-halo border-b border-[#E5E5E5] mb-6 sm:mb-9`}
-      >
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-7 sm:pt-11 lg:pt-14 pb-8 sm:pb-12">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-7 lg:gap-12 items-center">
-            <div className="lg:col-span-6 flex flex-col justify-center">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#8C6A3B] mb-3">
-                Perfumería Boutique · Alta Concentración
-              </div>
-              <h1 className="font-serif text-4xl sm:text-5xl lg:text-[56px] font-semibold text-[#161412] tracking-[-0.015em] leading-[1.04] mb-4">
-                {config.heroTitle}
-              </h1>
-              <p className="text-[15px] sm:text-[17px] font-normal text-[#555555] leading-[1.6] max-w-xl mb-6">
-                {config.heroSubtitle}. Diseña tu fragancia a medida eligiendo concentración, frasco y aroma — individual o en paquete con ahorro.
-              </p>
-
-              {/* Editorial Primary + Secondary CTA Row */}
-              <div className="flex flex-wrap items-center gap-3 mb-6">
-                <button
-                  type="button"
-                  onClick={scrollToStepper}
-                  className="min-h-[46px] px-6 py-2.5 bg-[#161412] text-white text-sm font-medium rounded-[8px] shadow-boutique-card hover:bg-[#2B2621] active:scale-[0.98] transition-all inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
-                >
-                  <span>Configurar mi perfume</span>
-                  <ArrowRight className="w-4 h-4 text-[#D4B47A]" />
-                </button>
-                <button
-                  type="button"
-                  onClick={onOpenBodyCare}
-                  className="min-h-[46px] px-5 py-2.5 bg-white text-[#161412] border border-[#D4D4D4] hover:border-[#8C6A3B] hover:bg-[#F7F7F7] text-sm font-medium rounded-[8px] transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  Cuidado Corporal
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] text-[#555555]">
-                {reviewsAverage ? (
-                  <a
-                    href="#resenas"
-                    className="text-[#161412] font-semibold inline-flex items-center gap-1 hover:text-[#8C6A3B] transition-colors"
-                  >
-                    <Star className="w-3.5 h-3.5 fill-[#B58943] text-[#B58943]" />
-                    <span className="tabular-nums">{reviewsAverage}</span>
-                    <span className="font-normal text-[#555555]">
-                      ({approvedReviews.length}{' '}
-                      {approvedReviews.length === 1 ? 'reseña' : 'reseñas'})
-                    </span>
-                  </a>
-                ) : (
-                  <span className="text-[#161412] font-medium">
-                    Concentraciones hasta 50%
-                  </span>
-                )}
-                <span className="text-[#D4D4D4]" aria-hidden="true">·</span>
-                <span>Envío gratis desde {formatMXN(config.freeShippingThreshold)}</span>
-                <span className="text-[#D4D4D4]" aria-hidden="true">·</span>
-                <span className="font-medium tabular-nums text-[#161412]">
-                  {availableAromasCount} aromas disponibles
-                </span>
-              </div>
-            </div>
-
-            {/* Right Obsidian Framed Showcase */}
-            <div className="lg:col-span-6">
-              <div className="aspect-[16/10] lg:h-full lg:min-h-[320px] w-full overflow-hidden rounded-[18px] bg-[#1B1815] bg-atelier-dark-radial p-2 shadow-boutique-dark">
-                <div className="w-full h-full overflow-hidden rounded-[13px] bg-[#161412]">
-                  {configLoaded ? (
-                    <SafeImage
-                      src={config.heroImage}
-                      cacheKey={config.updatedAt}
-                      alt={config.heroTitle}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div
-                      className="w-full h-full bg-[#24201C] animate-pulse"
-                      aria-hidden="true"
-                    />
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-2">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 sm:pt-9">
         {/* Clean 3-Step Segmented Stepper */}
         <nav
           ref={stepperRef}
