@@ -21,8 +21,16 @@ function detectAppRoute(): AppRoute {
   if (
     path === '/aioncolab' ||
     path.startsWith('/aioncolab/') ||
+    path === '/colaboradores' ||
+    path.startsWith('/colaboradores/') ||
+    path === '/colab' ||
+    path.startsWith('/colab/') ||
     hash === '#/aioncolab' ||
-    hash.startsWith('#/aioncolab/')
+    hash.startsWith('#/aioncolab/') ||
+    hash === '#/colaboradores' ||
+    hash.startsWith('#/colaboradores/') ||
+    hash === '#/colab' ||
+    hash.startsWith('#/colab/')
   ) {
     return 'collaborator';
   }

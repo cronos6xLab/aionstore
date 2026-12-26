@@ -1740,6 +1740,7 @@ export function normalizeAccessCode(raw: string): string {
   return raw
     .trim()
     .toUpperCase()
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
     .replace(/[^A-Z0-9_-]/g, '')
     .slice(0, 32);
 }

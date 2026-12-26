@@ -40,11 +40,17 @@ export function deriveCollaboratorChannelId(promoCode: string): string | null {
     .toUpperCase();
 }
 
-async function fetchPublicFirestoreDoc(docPath: string): Promise<FirestoreDoc | null> {
+type FirestoreDocFetchResult =
+  | { status: 'ok'; doc: FirestoreDoc }
+  | { status: 'not_found' }
+  | { status: 'quota_exceeded' }
+  | { status: 'error' };
+
+async function fetchPublicFirestoreDoc(docPath: string): Promise<FirestoreDocFetchResult> {
   const projectId = firebaseConfig.projectId;
   const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
   const apiKey = firebaseConfig.apiKey;
-  if (!projectId || !apiKey) return null;
+  if (!projectId || !apiKey) return { status: 'error' };
 
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     projectId
@@ -54,11 +60,19 @@ async function fetchPublicFirestoreDoc(docPath: string): Promise<FirestoreDoc | 
   const timeout = setTimeout(() => controller.abort(), 5000);
   try {
     const resp = await fetch(url, { signal: controller.signal });
-    if (!resp.ok) return null;
+    if (resp.status === 404) return { status: 'not_found' };
+    if (resp.status === 429) return { status: 'quota_exceeded' };
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      if (text.includes('RESOURCE_EXHAUSTED') || text.includes('Quota exceeded')) {
+        return { status: 'quota_exceeded' };
+      }
+      return { status: 'error' };
+    }
     const json = (await resp.json()) as FirestoreDoc;
-    return json && json.fields ? json : null;
+    return json && json.fields ? { status: 'ok', doc: json } : { status: 'not_found' };
   } catch {
-    return null;
+    return { status: 'error' };
   } finally {
     clearTimeout(timeout);
   }
@@ -89,6 +103,7 @@ export async function handleCollaboratorLogin(
   const rawCode = String(body?.accessCode ?? '')
     .trim()
     .toUpperCase()
+    .replace(/[\u2010-\u2015\u2212]/g, '-')
     .replace(/[^A-Z0-9_-]/g, '');
 
   if (rawCode.length < 6 || rawCode.length > 32) {
@@ -98,15 +113,37 @@ export async function handleCollaboratorLogin(
     };
   }
 
-  const collabDoc = await fetchPublicFirestoreDoc(`collaborators/${encodeURIComponent(rawCode)}`);
-  if (!collabDoc?.fields) {
+  const collabResult = await fetchPublicFirestoreDoc(
+    `collaborators/${encodeURIComponent(rawCode)}`
+  );
+  if (collabResult.status === 'quota_exceeded') {
+    return {
+      status: 503,
+      body: {
+        code: 'QUOTA_EXHAUSTED',
+        error:
+          'El servidor alcanzó temporalmente el límite diario de lecturas de la base de datos. El acceso volverá automáticamente al restablecerse la cuota (medianoche hora del Pacífico).',
+      },
+    };
+  }
+  if (collabResult.status === 'error') {
+    return {
+      status: 503,
+      body: {
+        code: 'DB_UNAVAILABLE',
+        error:
+          'No se pudo conectar con la base de datos para verificar tu código. Intenta nuevamente en unos segundos.',
+      },
+    };
+  }
+  if (collabResult.status === 'not_found' || !collabResult.doc.fields) {
     return {
       status: 404,
       body: { error: 'Código de acceso no encontrado. Verifica con tu administrador.' },
     };
   }
 
-  const f = collabDoc.fields;
+  const f = collabResult.doc.fields;
   const collaborator: Collaborator = {
     id: rawCode,
     name: f.name?.stringValue || '',
@@ -138,9 +175,11 @@ export async function handleCollaboratorLogin(
   let linkedPromo: PromoCode | null = null;
   if (collaborator.promoCode) {
     const promoDocId = sanitizeDocId(collaborator.promoCode);
-    const promoDoc = await fetchPublicFirestoreDoc(`promoCodes/${encodeURIComponent(promoDocId)}`);
-    if (promoDoc?.fields) {
-      const pf = promoDoc.fields;
+    const promoResult = await fetchPublicFirestoreDoc(
+      `promoCodes/${encodeURIComponent(promoDocId)}`
+    );
+    if (promoResult.status === 'ok' && promoResult.doc.fields) {
+      const pf = promoResult.doc.fields;
       linkedPromo = {
         id: promoDocId,
         code: (pf.code?.stringValue || collaborator.promoCode).toUpperCase(),

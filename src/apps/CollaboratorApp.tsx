@@ -147,6 +147,7 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
   const [booting, setBooting] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [salesLoading, setSalesLoading] = useState(false);
+  const [salesError, setSalesError] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [filter, setFilter] = useState<SalesFilter>('all');
   const [toast, setToast] = useState<string | null>(null);
@@ -184,18 +185,24 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
 
         const candidate = normalizeAccessCode(queryCode || '');
         if (candidate.length >= 6) {
-          const authRes = await authenticateCollaboratorCode(candidate);
-          if (!cancelled && authRes.ok && authRes.collaborator && authRes.channelId) {
-            setCollaborator(authRes.collaborator);
-            setLinkedPromo(authRes.linkedPromo ?? null);
-            setChannelId(authRes.channelId);
-            setActiveCode(authRes.collaborator.accessCode);
-          } else if (!cancelled && queryCode && authRes.error) {
-            setErrorMsg(authRes.error);
+          try {
+            const authRes = await authenticateCollaboratorCode(candidate);
+            if (!cancelled && authRes.ok && authRes.collaborator && authRes.channelId) {
+              setCollaborator(authRes.collaborator);
+              setLinkedPromo(authRes.linkedPromo ?? null);
+              setChannelId(authRes.channelId);
+              setActiveCode(authRes.collaborator.accessCode);
+            } else if (!cancelled && queryCode && authRes.error) {
+              setErrorMsg(authRes.error);
+            }
+          } catch {
+            if (!cancelled && queryCode) {
+              setErrorMsg(
+                'No se pudo verificar el código en este momento. Inténtalo de nuevo en unos segundos.'
+              );
+            }
           }
         }
-      } catch {
-        // Leave login screen ready if network is offline momentarily
       } finally {
         if (!cancelled) setBooting(false);
       }
@@ -257,16 +264,25 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
   useEffect(() => {
     if (!channelId) {
       setSales([]);
+      setSalesError('');
       return;
     }
     setSalesLoading(true);
+    setSalesError('');
     const unsub = subscribeCollaboratorSalesByChannel(
       channelId,
       (list) => {
         setSales(list);
+        setSalesError('');
         setSalesLoading(false);
       },
-      () => {
+      (err) => {
+        const msg = err?.message || '';
+        setSalesError(
+          msg.includes('resource-exhausted') || msg.includes('Quota')
+            ? 'No se pudieron consultar tus ventas temporalmente porque se alcanzó el límite diario de la base de datos.'
+            : 'No se pudieron cargar tus ventas en este momento. Intenta recargar en unos segundos.'
+        );
         setSalesLoading(false);
       }
     );
@@ -691,6 +707,12 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
             <div className="p-10 flex items-center justify-center gap-2 text-sm text-[#5e5f6e]">
               <Loader2 className="w-4 h-4 animate-spin text-[#6c47ff]" />
               <span>Consultando ventas...</span>
+            </div>
+          ) : salesError ? (
+            <div className="p-8 text-center">
+              <div className="max-w-md mx-auto text-xs text-[#92400e] bg-[#fef3c7] border border-[#fde68a] rounded-[8px] px-4 py-3">
+                {salesError}
+              </div>
             </div>
           ) : filteredSales.length === 0 ? (
             <div className="p-10 text-center">
