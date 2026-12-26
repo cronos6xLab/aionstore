@@ -316,6 +316,28 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidCatalogSnapshot(data) {
+      return (
+        data.kind == 'aromas_meta'
+        && data.keys().hasAll(['kind', 'chunkCount', 'totalCount', 'availableCount', 'version', 'updatedAt'])
+        && data.keys().hasOnly(['kind', 'chunkCount', 'totalCount', 'availableCount', 'version', 'updatedAt'])
+        && data.chunkCount is int && data.chunkCount >= 0 && data.chunkCount <= 50
+        && data.totalCount is int && data.totalCount >= 0 && data.totalCount <= 50000
+        && data.availableCount is int && data.availableCount >= 0 && data.availableCount <= 50000
+        && data.version is int && data.version >= 1
+        && data.updatedAt == request.time
+      ) || (
+        data.kind == 'aromas_chunk'
+        && data.keys().hasAll(['kind', 'chunkIndex', 'version', 'items', 'updatedAt'])
+        && data.keys().hasOnly(['kind', 'chunkIndex', 'version', 'items', 'updatedAt'])
+        && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex <= 49
+        && data.version is int && data.version >= 1
+        && data.items is list && data.items.size() <= 1200
+        && (data.items.size() == 0 || data.items[0] is map)
+        && data.updatedAt == request.time
+      );
+    }
+
     // -------------------------------------------------------------------------
     // Storefront Catalog Collections (Public Read, Admin Write)
     // -------------------------------------------------------------------------
@@ -335,6 +357,19 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly(['codigo', 'nombre', 'brand', 'familia', 'caracter_energetico', 'available', 'updatedAt'])
         && isAdmin();
       allow delete: if isValidId(aromaId) && isAdmin();
+    }
+
+    match /catalogSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId);
+      allow list: if false;
+      allow create: if isValidId(snapshotId) && isValidCatalogSnapshot(incoming()) && isAdmin();
+      allow update: if isValidId(snapshotId)
+        && isValidCatalogSnapshot(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'kind', 'chunkCount', 'totalCount', 'availableCount', 'chunkIndex', 'version', 'items', 'updatedAt'
+        ])
+        && isAdmin();
+      allow delete: if isValidId(snapshotId) && isAdmin();
     }
 
     match /bottles/{bottleId} {

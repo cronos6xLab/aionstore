@@ -37,9 +37,39 @@ export interface CatalogApiResult {
   cacheControl?: string;
 }
 
-export interface AromasCatalogPayload {
+export interface FacetStat {
+  name: string;
+  count: number;
+}
+
+export interface AromasSearchParams {
+  mode?: string;
+  q?: string;
+  familia?: string;
+  brand?: string;
+  onlyAvailable?: string;
+  featured?: string;
+  includeFacets?: string;
+  page?: string;
+  limit?: string;
+}
+
+interface IndexedAromaEntry {
+  aroma: Aroma;
+  searchFolded: string;
+}
+
+interface AromasIndexCache {
   items: Aroma[];
+  indexed: IndexedAromaEntry[];
+  availableCount: number;
+  featuredAvailable: Aroma[];
+  availableFamilies: FacetStat[];
+  allFamilies: FacetStat[];
+  availableBrands: FacetStat[];
+  allBrands: FacetStat[];
   fromDb: boolean;
+  fromSnapshot: boolean;
   cachedAt: number;
 }
 
@@ -51,10 +81,11 @@ export interface MediaCatalogPayload {
   bodyCare: BodyCareProduct[];
   bodyCareFromDb: boolean;
   reviews: Review[];
+  aromasAvailableCount: number | null;
   cachedAt: number;
 }
 
-// Long CDN + in-memory TTL for the 2,761-doc aromas catalog to protect Firestore read quota
+// Long CDN + in-memory TTL to minimize Firestore read units
 const AROMAS_MEMORY_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
 const MEDIA_MEMORY_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
@@ -63,11 +94,19 @@ export const AROMAS_CACHE_CONTROL =
 export const MEDIA_CACHE_CONTROL =
   'public, max-age=60, s-maxage=300, stale-while-revalidate=3600';
 
-let aromasCache: { payload: AromasCatalogPayload; expiresAt: number } | null = null;
-let aromasInflight: Promise<AromasCatalogPayload> | null = null;
+let aromasCache: { index: AromasIndexCache; expiresAt: number } | null = null;
+let aromasInflight: Promise<AromasIndexCache> | null = null;
 
 let mediaCache: { payload: MediaCatalogPayload; expiresAt: number } | null = null;
 let mediaInflight: Promise<MediaCatalogPayload> | null = null;
+
+function foldText(raw: string): string {
+  return raw
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
 
 function decodeValue(val: FirestoreRestValue | undefined): unknown {
   if (!val) return undefined;
@@ -135,7 +174,11 @@ function mergeStoreConfig(data: Partial<StoreConfig>): StoreConfig {
 async function fetchSingleDocRest(
   relativePath: string,
   timeoutMs = 10000
-): Promise<{ status: 'ok'; data: Record<string, unknown> } | { status: 'not_found' } | { status: 'error' }> {
+): Promise<
+  | { status: 'ok'; data: Record<string, unknown> }
+  | { status: 'not_found' }
+  | { status: 'error' }
+> {
   const projectId = firebaseConfig.projectId;
   const dbId = firebaseConfig.firestoreDatabaseId || '(default)';
   const apiKey = firebaseConfig.apiKey;
@@ -206,53 +249,199 @@ async function runStructuredQueryRest(
   }
 }
 
-async function loadFreshAromas(): Promise<AromasCatalogPayload> {
-  const docs = await runStructuredQueryRest(
-    { from: [{ collectionId: 'aromas' }] },
-    20000
+function buildFacets(
+  items: Aroma[],
+  onlyAvailable: boolean
+): { families: FacetStat[]; brands: FacetStat[] } {
+  const famCounts = new Map<string, number>();
+  const brandCounts = new Map<string, number>();
+  let total = 0;
+
+  for (const a of items) {
+    if (onlyAvailable && !a.available) continue;
+    total += 1;
+    if (a.familia) {
+      famCounts.set(a.familia, (famCounts.get(a.familia) || 0) + 1);
+    }
+    if (a.brand) {
+      brandCounts.set(a.brand, (brandCounts.get(a.brand) || 0) + 1);
+    }
+  }
+
+  const families: FacetStat[] = [
+    { name: 'Todos', count: total },
+    ...Array.from(famCounts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'))
+      .map(([name, count]) => ({ name, count })),
+  ];
+
+  const brands: FacetStat[] = [
+    { name: 'Todas', count: total },
+    ...Array.from(brandCounts.entries())
+      .sort((a, b) => a[0].localeCompare(b[0], 'es'))
+      .map(([name, count]) => ({ name, count })),
+  ];
+
+  return { families, brands };
+}
+
+function pickFeaturedAvailable(items: Aroma[]): Aroma[] {
+  const pool = items.filter((a) => a.available);
+  if (pool.length <= 6) return pool;
+  const picked: Aroma[] = [];
+  const seenFamilies = new Set<string>();
+  for (const item of pool) {
+    if (picked.length >= 6) break;
+    if (!seenFamilies.has(item.familia)) {
+      seenFamilies.add(item.familia);
+      picked.push(item);
+    }
+  }
+  for (const item of pool) {
+    if (picked.length >= 6) break;
+    if (!picked.some((p) => p.codigo === item.codigo)) {
+      picked.push(item);
+    }
+  }
+  return picked;
+}
+
+function buildAromasIndex(
+  rawItems: Aroma[],
+  fromDb: boolean,
+  fromSnapshot: boolean
+): AromasIndexCache {
+  const items = [...rawItems].sort(
+    (a, b) =>
+      Number(b.available) - Number(a.available) || a.nombre.localeCompare(b.nombre, 'es')
   );
+  const indexed: IndexedAromaEntry[] = items.map((aroma) => ({
+    aroma,
+    searchFolded: foldText(
+      `${aroma.nombre} ${aroma.brand} ${aroma.familia} ${aroma.codigo} ${aroma.caracter_energetico || ''}`
+    ),
+  }));
+  const availableCount = items.filter((a) => a.available).length;
+  const availFacets = buildFacets(items, true);
+  const allFacets = buildFacets(items, false);
+
+  return {
+    items,
+    indexed,
+    availableCount,
+    featuredAvailable: pickFeaturedAvailable(items),
+    availableFamilies: availFacets.families,
+    allFamilies: allFacets.families,
+    availableBrands: availFacets.brands,
+    allBrands: allFacets.brands,
+    fromDb,
+    fromSnapshot,
+    cachedAt: Date.now(),
+  };
+}
+
+/**
+ * Primary ultra-low-cost path: reads compact chunked snapshots (~3 docs = ~98 read units)
+ * instead of scanning 2,761 separate aroma documents (2,761 read units).
+ */
+async function tryLoadAromasFromCompactSnapshots(): Promise<Aroma[] | null> {
+  const metaRes = await fetchSingleDocRest('catalogSnapshots/aromas_meta', 8000);
+  if (metaRes.status !== 'ok') return null;
+
+  const chunkCount = Math.max(0, Math.min(50, Number(metaRes.data.chunkCount) || 0));
+  if (chunkCount === 0) return null;
+
+  const chunkResults = await Promise.all(
+    Array.from({ length: chunkCount }, (_, i) =>
+      fetchSingleDocRest(`catalogSnapshots/aromas_${i}`, 12000)
+    )
+  );
+  if (chunkResults.some((res) => res.status !== 'ok')) {
+    return null;
+  }
+
+  const out: Aroma[] = [];
+  for (const res of chunkResults) {
+    if (res.status !== 'ok') continue;
+    const rawList = Array.isArray(res.data.items) ? res.data.items : [];
+    for (const raw of rawList) {
+      if (!raw || typeof raw !== 'object') continue;
+      const entry = raw as Record<string, unknown>;
+      const id = String(entry.id || entry.c || '');
+      if (!id) continue;
+      out.push({
+        id,
+        codigo: String(entry.c || id),
+        nombre: String(entry.n || ''),
+        brand: String(entry.b || ''),
+        familia: String(entry.f || ''),
+        caracter_energetico: String(entry.e || ''),
+        available: entry.a !== false,
+      });
+    }
+  }
+
+  return out.length > 0 ? out : null;
+}
+
+async function loadFreshAromasIndex(): Promise<AromasIndexCache> {
+  // 1. Try compact snapshot chunks first (~96% fewer Firestore read units!)
+  const snapshotItems = await tryLoadAromasFromCompactSnapshots();
+  if (snapshotItems && snapshotItems.length > 0) {
+    const index = buildAromasIndex(snapshotItems, true, true);
+    aromasCache = {
+      index,
+      expiresAt: Date.now() + AROMAS_MEMORY_TTL_MS,
+    };
+    return index;
+  }
+
+  // 2. Transparent fallback to aromas collection if snapshot hasn't been built yet
+  const docs = await runStructuredQueryRest({ from: [{ collectionId: 'aromas' }] }, 20000);
   if (!docs) {
-    // If we have stale cache, keep serving it rather than degrading to 12 defaults
     if (aromasCache) {
-      return aromasCache.payload;
+      return aromasCache.index;
     }
     throw new Error('No se pudo cargar el catálogo de aromas desde Firestore.');
   }
 
   if (docs.length === 0) {
-    return {
-      items: DEFAULT_AROMAS,
-      fromDb: false,
-      cachedAt: Date.now(),
-    };
+    return buildAromasIndex(DEFAULT_AROMAS, false, false);
   }
 
-  const items: Aroma[] = docs
-    .map(({ id, data }) => ({
-      id,
-      codigo: String(data.codigo || id),
-      nombre: String(data.nombre || ''),
-      brand: String(data.brand || ''),
-      familia: String(data.familia || ''),
-      caracter_energetico: String(data.caracter_energetico || ''),
-      available: data.available !== false,
-    }))
-    .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+  const items: Aroma[] = docs.map(({ id, data }) => ({
+    id,
+    codigo: String(data.codigo || id),
+    nombre: String(data.nombre || ''),
+    brand: String(data.brand || ''),
+    familia: String(data.familia || ''),
+    caracter_energetico: String(data.caracter_energetico || ''),
+    available: data.available !== false,
+  }));
 
-  const payload: AromasCatalogPayload = {
-    items,
-    fromDb: true,
-    cachedAt: Date.now(),
-  };
+  const index = buildAromasIndex(items, true, false);
   aromasCache = {
-    payload,
+    index,
     expiresAt: Date.now() + AROMAS_MEMORY_TTL_MS,
   };
-  return payload;
+  return index;
+}
+
+async function getOrLoadAromasIndex(): Promise<AromasIndexCache> {
+  const now = Date.now();
+  if (aromasCache && aromasCache.expiresAt > now) {
+    return aromasCache.index;
+  }
+  if (!aromasInflight) {
+    aromasInflight = loadFreshAromasIndex().finally(() => {
+      aromasInflight = null;
+    });
+  }
+  return aromasInflight;
 }
 
 async function loadFreshMedia(): Promise<MediaCatalogPayload> {
-  const [cfgRes, bottleDocs, bodyCareDocs, reviewDocs] = await Promise.all([
+  const [cfgRes, bottleDocs, bodyCareDocs, reviewDocs, aromasMetaRes] = await Promise.all([
     fetchSingleDocRest('storeConfig/main', 10000),
     runStructuredQueryRest({ from: [{ collectionId: 'bottles' }] }, 12000),
     runStructuredQueryRest({ from: [{ collectionId: 'bodyCare' }] }, 12000),
@@ -270,6 +459,7 @@ async function loadFreshMedia(): Promise<MediaCatalogPayload> {
       },
       10000
     ),
+    fetchSingleDocRest('catalogSnapshots/aromas_meta', 6000),
   ]);
 
   // Strict guard: never serve or CDN-cache default stock images if any core Firestore query failed (e.g., 429/timeout)
@@ -348,6 +538,11 @@ async function loadFreshMedia(): Promise<MediaCatalogPayload> {
       return bSec - aSec;
     });
 
+  const aromasAvailableCount =
+    aromasMetaRes.status === 'ok' && Number(aromasMetaRes.data.availableCount) > 0
+      ? Number(aromasMetaRes.data.availableCount)
+      : aromasCache?.index.availableCount ?? null;
+
   const payload: MediaCatalogPayload = {
     config,
     configExists,
@@ -356,6 +551,7 @@ async function loadFreshMedia(): Promise<MediaCatalogPayload> {
     bodyCare,
     bodyCareFromDb,
     reviews,
+    aromasAvailableCount,
     cachedAt: Date.now(),
   };
 
@@ -371,9 +567,10 @@ async function loadFreshMedia(): Promise<MediaCatalogPayload> {
 
 export async function handleGetCatalogAromas(
   headers: Record<string, string | string[] | undefined>,
-  remoteAddr?: string
+  remoteAddr?: string,
+  params?: AromasSearchParams
 ): Promise<CatalogApiResult> {
-  const rl = checkRateLimit('catalog_aromas', headers, remoteAddr, 60, 60_000);
+  const rl = checkRateLimit('catalog_aromas', headers, remoteAddr, 120, 60_000);
   if (!rl.allowed) {
     return {
       status: 429,
@@ -381,25 +578,93 @@ export async function handleGetCatalogAromas(
     };
   }
 
-  const now = Date.now();
-  if (aromasCache && aromasCache.expiresAt > now) {
-    return {
-      status: 200,
-      body: aromasCache.payload as unknown as Record<string, unknown>,
-      cacheControl: AROMAS_CACHE_CONTROL,
-    };
-  }
-
   try {
-    if (!aromasInflight) {
-      aromasInflight = loadFreshAromas().finally(() => {
-        aromasInflight = null;
-      });
+    const index = await getOrLoadAromasIndex();
+    const mode = (params?.mode || 'full').trim().toLowerCase();
+
+    // Full catalog mode (used by Admin Panel management table)
+    if (mode === 'full') {
+      return {
+        status: 200,
+        body: {
+          items: index.items,
+          fromDb: index.fromDb,
+          fromSnapshot: index.fromSnapshot,
+          totalAvailable: index.availableCount,
+          cachedAt: index.cachedAt,
+        },
+        cacheControl: AROMAS_CACHE_CONTROL,
+      };
     }
-    const payload = await aromasInflight;
+
+    // Search / paginated on-demand mode (used by Storefront — returns ONLY matching slice)
+    const cleanQ = foldText((params?.q || '').slice(0, 48).replace(/\s+/g, ' '));
+    const tokens = cleanQ ? cleanQ.split(' ').filter(Boolean) : [];
+    const familia = (params?.familia || 'Todos').trim().slice(0, 80) || 'Todos';
+    const brand = (params?.brand || 'Todas').trim().slice(0, 100) || 'Todas';
+    const onlyAvailable = params?.onlyAvailable !== '0';
+    const featuredOnly = params?.featured === '1';
+    const includeFacets = params?.includeFacets === '1';
+    const page = Math.max(1, Math.min(100, Number.parseInt(params?.page || '1', 10) || 1));
+    const limit = Math.max(1, Math.min(60, Number.parseInt(params?.limit || '36', 10) || 36));
+
+    const hasFilters = tokens.length > 0 || familia !== 'Todos' || brand !== 'Todas';
+
+    let matchedItems: Aroma[];
+    let totalMatches: number;
+    let hasMore: boolean;
+
+    if (featuredOnly && !hasFilters && onlyAvailable) {
+      matchedItems = index.featuredAvailable.slice(0, limit);
+      totalMatches = index.availableCount;
+      hasMore = index.availableCount > matchedItems.length;
+    } else {
+      const filtered: Aroma[] = [];
+      for (const entry of index.indexed) {
+        const a = entry.aroma;
+        if (onlyAvailable && !a.available) continue;
+        if (familia !== 'Todos' && a.familia !== familia) continue;
+        if (brand !== 'Todas' && a.brand !== brand) continue;
+        if (tokens.length > 0) {
+          let allMatch = true;
+          for (const t of tokens) {
+            if (!entry.searchFolded.includes(t)) {
+              allMatch = false;
+              break;
+            }
+          }
+          if (!allMatch) continue;
+        }
+        filtered.push(a);
+      }
+
+      totalMatches = filtered.length;
+      const start = (page - 1) * limit;
+      matchedItems = filtered.slice(start, start + limit);
+      hasMore = start + matchedItems.length < totalMatches;
+    }
+
+    const body: Record<string, unknown> = {
+      items: matchedItems,
+      totalMatches,
+      totalAvailable: index.availableCount,
+      totalCatalog: index.items.length,
+      page,
+      limit,
+      hasMore,
+      fromDb: index.fromDb,
+      fromSnapshot: index.fromSnapshot,
+      cachedAt: index.cachedAt,
+    };
+
+    if (includeFacets) {
+      body.families = onlyAvailable ? index.availableFamilies : index.allFamilies;
+      body.brands = onlyAvailable ? index.availableBrands : index.allBrands;
+    }
+
     return {
       status: 200,
-      body: payload as unknown as Record<string, unknown>,
+      body,
       cacheControl: AROMAS_CACHE_CONTROL,
     };
   } catch (err) {

@@ -7,6 +7,7 @@ import {
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
 import {
+  ensureAromasCompactSnapshot,
   subscribeAromas,
   subscribeBodyCare,
   subscribeBottles,
@@ -37,7 +38,12 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
         setConfig(c);
         setConfigExistsInDb(exists);
       }),
-      subscribeAromas((list) => setAromas(list)),
+      subscribeAromas((list, fromDb) => {
+        setAromas(list);
+        if (fromDb && list.length > 0) {
+          void ensureAromasCompactSnapshot(list);
+        }
+      }),
       subscribeBottles((list) => setBottles(list)),
       subscribeBodyCare((list) => setBodyCare(list)),
     ];

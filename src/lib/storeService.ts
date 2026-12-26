@@ -43,6 +43,7 @@ import type {
   StoreConfig,
 } from '../types';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { clearAromaSearchCache } from './aromaSearchCache';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { generateOrderFolio, sanitizeDocId } from './pricing';
 
@@ -246,6 +247,7 @@ export interface StorefrontMediaBundle {
   bodyCare: BodyCareProduct[];
   bodyCareFromDb: boolean;
   reviews: Review[];
+  aromasAvailableCount?: number | null;
   cachedAt: number;
 }
 
@@ -392,20 +394,29 @@ async function notifyServerCatalogInvalidated(scope: 'all' | 'aromas' | 'media')
 async function fetchAromasFromCdnOrFirestore(): Promise<{
   items: Aroma[];
   fromDb: boolean;
+  fromSnapshot?: boolean;
 } | null> {
-  // 1. Primary path: Vercel Edge CDN / server-cached endpoint (0 Firestore reads on cache HIT)
+  // 1. Primary path: Vercel Edge CDN / server-cached endpoint (reads compact snapshots: ~98 read units instead of 2,761!)
   try {
     const controller = new AbortController();
     const timer = window.setTimeout(() => controller.abort(), 14000);
     try {
-      const resp = await fetch('/api/catalog/aromas', {
+      const resp = await fetch('/api/catalog/aromas?mode=full', {
         method: 'GET',
         signal: controller.signal,
       });
       if (resp.ok) {
-        const json = (await resp.json()) as { items?: Aroma[]; fromDb?: boolean };
+        const json = (await resp.json()) as {
+          items?: Aroma[];
+          fromDb?: boolean;
+          fromSnapshot?: boolean;
+        };
         if (json && Array.isArray(json.items) && json.items.length > 0) {
-          return { items: json.items, fromDb: Boolean(json.fromDb) };
+          return {
+            items: json.items,
+            fromDb: Boolean(json.fromDb),
+            fromSnapshot: Boolean(json.fromSnapshot),
+          };
         }
       }
     } finally {
@@ -419,15 +430,92 @@ async function fetchAromasFromCdnOrFirestore(): Promise<{
   const restRes = await fetchFirestoreCollectionRest('aromas', 20000);
   if (restRes.status === 'ok') {
     if (restRes.docs.length === 0) {
-      return { items: DEFAULT_AROMAS, fromDb: false };
+      return { items: DEFAULT_AROMAS, fromDb: false, fromSnapshot: false };
     }
     const items = restRes.docs
       .map((d) => ({ id: d.id, ...(d.data() as Omit<Aroma, 'id'>) }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-    return { items, fromDb: true };
+    return { items, fromDb: true, fromSnapshot: false };
   }
 
   return null;
+}
+
+/**
+ * Packs the aromas catalog into compact Firestore snapshot chunks (<= 1,000 aromas per doc)
+ * so every cold server/CDN refresh reads ~3 docs (~98 read units) instead of 2,761 separate docs.
+ */
+export async function syncAromasCatalogSnapshot(aromas: Aroma[]): Promise<boolean> {
+  if (!auth.currentUser || aromas.length === 0) return false;
+  try {
+    const CHUNK_SIZE = 1000;
+    const version = Date.now();
+    const sorted = [...aromas].sort(
+      (a, b) =>
+        Number(b.available) - Number(a.available) || a.nombre.localeCompare(b.nombre, 'es')
+    );
+    const chunkCount = Math.ceil(sorted.length / CHUNK_SIZE);
+    const availableCount = sorted.filter((a) => a.available).length;
+
+    const batch = writeBatch(db);
+    const ts = serverTimestamp();
+
+    for (let i = 0; i < chunkCount; i += 1) {
+      const slice = sorted.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE).map((a) => ({
+        id: a.id,
+        c: a.codigo,
+        n: a.nombre,
+        b: a.brand,
+        f: a.familia,
+        e: a.caracter_energetico || '',
+        a: Boolean(a.available),
+      }));
+      batch.set(doc(db, 'catalogSnapshots', `aromas_${i}`), {
+        kind: 'aromas_chunk',
+        chunkIndex: i,
+        version,
+        items: slice,
+        updatedAt: ts,
+      });
+    }
+
+    batch.set(doc(db, 'catalogSnapshots', 'aromas_meta'), {
+      kind: 'aromas_meta',
+      chunkCount,
+      totalCount: sorted.length,
+      availableCount,
+      version,
+      updatedAt: ts,
+    });
+
+    await batch.commit();
+    return true;
+  } catch (err) {
+    console.warn('Aromas compact snapshot sync skipped:', err);
+    return false;
+  }
+}
+
+let snapshotCheckedThisSession = false;
+
+/**
+ * Checks once per Admin session whether catalogSnapshots/aromas_meta exists;
+ * if missing, automatically packs the aromas catalog into ~3 compact docs.
+ */
+export async function ensureAromasCompactSnapshot(aromas: Aroma[]): Promise<void> {
+  if (snapshotCheckedThisSession || !auth.currentUser || aromas.length === 0) return;
+  snapshotCheckedThisSession = true;
+  try {
+    const meta = await fetchFirestoreDocRest('catalogSnapshots/aromas_meta', 8000);
+    if (meta.status === 'not_found') {
+      const ok = await syncAromasCatalogSnapshot(aromas);
+      if (ok) {
+        void notifyServerCatalogInvalidated('all');
+      }
+    }
+  } catch {
+    // Non-blocking optimization
+  }
 }
 
 async function loadAromasCached(forceNetwork = false): Promise<{
@@ -1049,7 +1137,9 @@ export async function seedDefaultCatalogToFirestore(): Promise<void> {
       id: sanitizeDocId(a.id),
     })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
     writeStoredAromasCache(seededAromas, true);
+    clearAromaSearchCache();
     broadcastAromas(seededAromas, true);
+    void syncAromasCatalogSnapshot(seededAromas);
     void notifyServerCatalogInvalidated('all');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'storeConfig/main');
@@ -1125,7 +1215,9 @@ export async function saveAroma(
       a.nombre.localeCompare(b.nombre, 'es')
     );
     writeStoredAromasCache(next, true);
+    clearAromaSearchCache();
     broadcastAromas(next, true);
+    void syncAromasCatalogSnapshot(next);
     void notifyServerCatalogInvalidated('aromas');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `aromas/${docId}`);
@@ -1176,7 +1268,9 @@ export async function batchImportAromas(
       a.nombre.localeCompare(b.nombre, 'es')
     );
     writeStoredAromasCache(next, true);
+    clearAromaSearchCache();
     broadcastAromas(next, true);
+    await syncAromasCatalogSnapshot(next);
     void notifyServerCatalogInvalidated('aromas');
     return total;
   } catch (error) {
@@ -1191,7 +1285,9 @@ export async function deleteAroma(id: string): Promise<void> {
     const next = base.filter((item) => item.id !== id);
     if (next.length > 0) {
       writeStoredAromasCache(next, true);
+      clearAromaSearchCache();
       broadcastAromas(next, true);
+      void syncAromasCatalogSnapshot(next);
     }
     void notifyServerCatalogInvalidated('aromas');
   } catch (error) {

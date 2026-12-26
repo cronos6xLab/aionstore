@@ -136,7 +136,18 @@ app.get('/api/admin/secrets-check', async (req: Request, res: Response) => {
 
 // Public CDN-cached storefront catalog endpoints (protects Firestore read quota)
 app.get('/api/catalog/aromas', async (req: Request, res: Response) => {
-  const result = await handleGetCatalogAromas(req.headers, req.socket.remoteAddress);
+  const first = (v: unknown) => (typeof v === 'string' ? v : Array.isArray(v) && typeof v[0] === 'string' ? v[0] : undefined);
+  const result = await handleGetCatalogAromas(req.headers, req.socket.remoteAddress, {
+    mode: first(req.query.mode),
+    q: first(req.query.q),
+    familia: first(req.query.familia),
+    brand: first(req.query.brand),
+    onlyAvailable: first(req.query.onlyAvailable),
+    featured: first(req.query.featured),
+    includeFacets: first(req.query.includeFacets),
+    page: first(req.query.page),
+    limit: first(req.query.limit),
+  });
   if (result.cacheControl) {
     res.setHeader('Cache-Control', result.cacheControl);
   }

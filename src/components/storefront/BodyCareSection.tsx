@@ -1,5 +1,9 @@
-import { useMemo, useState } from 'react';
-import { Check, ChevronDown, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, ChevronDown, Loader2, Minus, Plus, Search, ShoppingBag, X } from 'lucide-react';
+import {
+  searchAromasOnDemand,
+  type AromaFacetStat,
+} from '../../lib/aromaSearchCache';
 import { formatMXN } from '../../lib/pricing';
 import type { Aroma, BodyCareProduct, CartItem } from '../../types';
 import { SafeImage } from '../SafeImage';
@@ -7,7 +11,6 @@ import { SafeImage } from '../SafeImage';
 interface BodyCareSectionProps {
   products: BodyCareProduct[];
   productsLoaded?: boolean;
-  aromas: Aroma[];
   onAddToCart: (item: CartItem) => void;
   onNotify: (msg: string) => void;
 }
@@ -25,7 +28,6 @@ function getFamilyDotColor(family: string): string {
 export function BodyCareSection({
   products,
   productsLoaded = true,
-  aromas,
   onAddToCart,
   onNotify,
 }: BodyCareSectionProps) {
@@ -39,48 +41,87 @@ export function BodyCareSection({
   const [selectedFamily, setSelectedFamily] = useState<string>('Todos');
   const [selectedBrand, setSelectedBrand] = useState<string>('Todas');
   const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [page, setPage] = useState(1);
+  const [filteredAromas, setFilteredAromas] = useState<Aroma[]>([]);
+  const [totalMatches, setTotalMatches] = useState(0);
+  const [hasMore, setHasMore] = useState(false);
+  const [aromasLoading, setAromasLoading] = useState(false);
+  const [aromasHasLoaded, setAromasHasLoaded] = useState(false);
+  const [familyStats, setFamilyStats] = useState<AromaFacetStat[]>([
+    { name: 'Todos', count: 0 },
+  ]);
+  const [brandStats, setBrandStats] = useState<AromaFacetStat[]>([
+    { name: 'Todas', count: 0 },
+  ]);
   const [qty, setQty] = useState(1);
 
-  const availableAromas = useMemo(
-    () => aromas.filter((a) => a.available),
-    [aromas]
-  );
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = window.setTimeout(() => {
+      setPage(1);
+      setDebouncedSearch(trimmed);
+    }, trimmed ? 240 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search, debouncedSearch]);
 
-  const familyStats = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of availableAromas) {
-      if (!a.familia) continue;
-      counts.set(a.familia, (counts.get(a.familia) || 0) + 1);
-    }
-    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es'));
-    return [{ name: 'Todos', count: availableAromas.length }, ...sorted.map(([name, count]) => ({ name, count }))];
-  }, [availableAromas]);
+  // Only query aromas when the modal is actually opened
+  useEffect(() => {
+    if (!selectedProduct) return;
+    const controller = new AbortController();
+    let active = true;
+    setAromasLoading(true);
 
-  const brandStats = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of availableAromas) {
-      if (!a.brand) continue;
-      counts.set(a.brand, (counts.get(a.brand) || 0) + 1);
-    }
-    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es'));
-    return [{ name: 'Todas', count: availableAromas.length }, ...sorted.map(([name, count]) => ({ name, count }))];
-  }, [availableAromas]);
-
-  const filteredAromas = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return availableAromas
-      .filter((a) => {
-        if (selectedFamily !== 'Todos' && a.familia !== selectedFamily) return false;
-        if (selectedBrand !== 'Todas' && a.brand !== selectedBrand) return false;
-        if (!q) return true;
-        return (
-          a.nombre.toLowerCase().includes(q) ||
-          a.brand.toLowerCase().includes(q) ||
-          a.familia.toLowerCase().includes(q)
-        );
+    searchAromasOnDemand(
+      {
+        q: debouncedSearch,
+        familia: selectedFamily,
+        brand: selectedBrand,
+        onlyAvailable: true,
+        includeFacets: true,
+        page,
+        limit: 24,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (!active) return;
+        setFilteredAromas((prev) => {
+          if (page <= 1) return res.items;
+          const seen = new Set(prev.map((a) => a.id || a.codigo));
+          const merged = [...prev];
+          for (const item of res.items) {
+            const key = item.id || item.codigo;
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setTotalMatches(res.totalMatches);
+        setHasMore(res.hasMore);
+        if (res.families && res.families.length > 0) {
+          setFamilyStats(res.families);
+        }
+        if (res.brands && res.brands.length > 0) {
+          setBrandStats(res.brands);
+        }
+        setAromasHasLoaded(true);
       })
-      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  }, [availableAromas, search, selectedFamily, selectedBrand]);
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      })
+      .finally(() => {
+        if (active) setAromasLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [selectedProduct, debouncedSearch, selectedFamily, selectedBrand, page]);
 
   const openModal = (product: BodyCareProduct) => {
     setSelectedProduct(product);
@@ -88,6 +129,8 @@ export function BodyCareSection({
     setSelectedFamily('Todos');
     setSelectedBrand('Todas');
     setSearch('');
+    setDebouncedSearch('');
+    setPage(1);
     setQty(1);
   };
 
@@ -256,7 +299,11 @@ export function BodyCareSection({
                 {search && (
                   <button
                     type="button"
-                    onClick={() => setSearch('')}
+                    onClick={() => {
+                      setSearch('');
+                      setDebouncedSearch('');
+                      setPage(1);
+                    }}
                     aria-label="Limpiar búsqueda"
                     className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 flex items-center justify-center text-[#737373] hover:text-[#161412] cursor-pointer"
                   >
@@ -271,7 +318,10 @@ export function BodyCareSection({
                   <select
                     aria-label="Filtrar por familia olfativa"
                     value={selectedFamily}
-                    onChange={(e) => setSelectedFamily(e.target.value)}
+                    onChange={(e) => {
+                      setPage(1);
+                      setSelectedFamily(e.target.value);
+                    }}
                     className="w-full min-h-[40px] appearance-none pl-3 pr-8 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-xs sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:bg-white cursor-pointer"
                   >
                     {familyStats.map((fam) => (
@@ -289,7 +339,10 @@ export function BodyCareSection({
                   <select
                     aria-label="Filtrar por casa de inspiración"
                     value={selectedBrand}
-                    onChange={(e) => setSelectedBrand(e.target.value)}
+                    onChange={(e) => {
+                      setPage(1);
+                      setSelectedBrand(e.target.value);
+                    }}
                     className="w-full min-h-[40px] appearance-none pl-3 pr-8 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-xs sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:bg-white cursor-pointer"
                   >
                     {brandStats.map((b) => (
@@ -305,55 +358,84 @@ export function BodyCareSection({
               </div>
 
               {/* 2-Column Aroma Grid (matching Step 2 of Perfumes) */}
-              <div className="max-h-64 overflow-y-auto pr-0.5">
-                {filteredAromas.length === 0 ? (
+              <div className="max-h-64 overflow-y-auto pr-0.5 space-y-2.5">
+                {aromasLoading && !aromasHasLoaded && filteredAromas.length === 0 ? (
+                  <div className="grid grid-cols-2 gap-2" aria-busy="true">
+                    {[1, 2, 3, 4].map((n) => (
+                      <div
+                        key={n}
+                        className="h-24 rounded-[10px] border border-[#EFEFEF] bg-[#F7F7F7] animate-pulse"
+                      />
+                    ))}
+                  </div>
+                ) : filteredAromas.length === 0 ? (
                   <p className="p-6 text-sm text-[#555555] text-center border border-dashed border-[#E5E5E5] rounded-[10px] bg-[#F7F7F7]">
                     Sin resultados para tu búsqueda.
                   </p>
                 ) : (
-                  <div className="grid grid-cols-2 gap-2">
-                    {filteredAromas.map((a) => {
-                      const active = selectedAroma?.codigo === a.codigo;
-                      return (
+                  <>
+                    <div className="grid grid-cols-2 gap-2">
+                      {filteredAromas.map((a) => {
+                        const active = selectedAroma?.codigo === a.codigo;
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => setSelectedAroma(a)}
+                            className={`p-3 rounded-[10px] border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
+                              active
+                                ? 'bg-[#FAFAFA] border-[#8C6A3B] ring-1 ring-[#8C6A3B]/25'
+                                : 'bg-white border-[#E5E5E5] hover:border-[#BDBDBD]'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#737373] mb-0.5">
+                                <span
+                                  className={`w-2 h-2 rounded-full ${getFamilyDotColor(a.familia)} shrink-0`}
+                                  aria-hidden="true"
+                                />
+                                <span className="truncate">{a.familia || 'Perfumería'}</span>
+                              </div>
+                              <div className="text-[13px] font-semibold text-[#161412] leading-snug line-clamp-2">
+                                {a.nombre}
+                              </div>
+                              <div className="text-[11px] font-medium text-[#8C6A3B] truncate mt-0.5">
+                                {a.brand}
+                              </div>
+                            </div>
+                            <div className="text-[11px] font-semibold text-[#8C6A3B] inline-flex items-center gap-1">
+                              {active ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  <span>Elegido</span>
+                                </>
+                              ) : (
+                                <span className="text-[#555555] font-medium">Seleccionar</span>
+                              )}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    {hasMore && (
+                      <div className="pt-1 text-center">
                         <button
-                          key={a.id}
                           type="button"
-                          onClick={() => setSelectedAroma(a)}
-                          className={`p-3 rounded-[10px] border text-left transition-all cursor-pointer flex flex-col justify-between gap-2 ${
-                            active
-                              ? 'bg-[#FAFAFA] border-[#8C6A3B] ring-1 ring-[#8C6A3B]/25'
-                              : 'bg-white border-[#E5E5E5] hover:border-[#BDBDBD]'
-                          }`}
+                          disabled={aromasLoading}
+                          onClick={() => setPage((p) => p + 1)}
+                          className="min-h-[36px] px-4 py-1.5 bg-[#F7F7F7] hover:bg-[#EFEFEF] border border-[#E5E5E5] text-[#161412] text-xs font-medium rounded-[8px] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                         >
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-1.5 text-[11px] text-[#737373] mb-0.5">
-                              <span
-                                className={`w-2 h-2 rounded-full ${getFamilyDotColor(a.familia)} shrink-0`}
-                                aria-hidden="true"
-                              />
-                              <span className="truncate">{a.familia || 'Perfumería'}</span>
-                            </div>
-                            <div className="text-[13px] font-semibold text-[#161412] leading-snug line-clamp-2">
-                              {a.nombre}
-                            </div>
-                            <div className="text-[11px] font-medium text-[#8C6A3B] truncate mt-0.5">
-                              {a.brand}
-                            </div>
-                          </div>
-                          <div className="text-[11px] font-semibold text-[#8C6A3B] inline-flex items-center gap-1">
-                            {active ? (
-                              <>
-                                <Check className="w-3.5 h-3.5" />
-                                <span>Elegido</span>
-                              </>
-                            ) : (
-                              <span className="text-[#555555] font-medium">Seleccionar</span>
-                            )}
-                          </div>
+                          {aromasLoading && (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8C6A3B]" />
+                          )}
+                          <span>
+                            Cargar más ({filteredAromas.length} de {totalMatches})
+                          </span>
                         </button>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    )}
+                  </>
                 )}
               </div>
 

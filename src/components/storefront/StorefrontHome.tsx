@@ -1,14 +1,13 @@
 import { useMemo } from 'react';
 import { ArrowRight, Star } from 'lucide-react';
 import { formatMXN } from '../../lib/pricing';
-import type { Aroma, Review, StoreConfig } from '../../types';
+import type { Review, StoreConfig } from '../../types';
 import { SafeImage } from '../SafeImage';
 
 interface StorefrontHomeProps {
   config: StoreConfig;
   configLoaded: boolean;
-  aromas: Aroma[];
-  aromasLoaded: boolean;
+  aromasAvailableCount: number | null;
   approvedReviews: Review[];
   onStartConfigure: () => void;
   onOpenBodyCare: () => void;
@@ -18,17 +17,13 @@ interface StorefrontHomeProps {
 export function StorefrontHome({
   config,
   configLoaded,
-  aromas,
-  aromasLoaded,
+  aromasAvailableCount,
   approvedReviews,
   onStartConfigure,
   onOpenBodyCare,
   onOpenReviews,
 }: StorefrontHomeProps) {
-  const availableAromasCount = useMemo(
-    () => aromas.filter((a) => a.available).length,
-    [aromas]
-  );
+  const hasAromasCount = aromasAvailableCount !== null && aromasAvailableCount > 0;
 
   const reviewsAverage = useMemo(() => {
     if (approvedReviews.length === 0) return null;
@@ -98,8 +93,8 @@ export function StorefrontHome({
                 <span>Envío gratis desde {formatMXN(config.freeShippingThreshold)}</span>
                 <span className="text-[#D4D4D4]" aria-hidden="true">·</span>
                 <span className="font-medium tabular-nums text-[#161412]">
-                  {aromasLoaded
-                    ? `${availableAromasCount} aromas disponibles`
+                  {hasAromasCount
+                    ? `${aromasAvailableCount} aromas disponibles`
                     : 'Catálogo completo disponible'}
                 </span>
               </div>
@@ -143,8 +138,8 @@ export function StorefrontHome({
                 Perfumes a medida
               </h2>
               <p className="text-sm text-[#555555] leading-relaxed mt-1.5">
-                {aromasLoaded
-                  ? `Elige tamaño, concentración (24% a 50%), frasco y selecciona entre ${availableAromasCount} aromas.`
+                {hasAromasCount
+                  ? `Elige tamaño, concentración (24% a 50%), frasco y selecciona entre ${aromasAvailableCount} aromas.`
                   : 'Elige tamaño, concentración (24% a 50%), frasco y selecciona tu fragancia favorita.'}
               </p>
             </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   CheckCircle2,
   ChevronDown,
@@ -9,12 +9,12 @@ import {
   Star,
   X,
 } from 'lucide-react';
+import { searchAromasOnDemand } from '../../lib/aromaSearchCache';
 import { submitCustomerReview } from '../../lib/storeService';
 import type { Aroma, Review } from '../../types';
 
 interface ReviewsSectionProps {
   reviews: Review[];
-  aromas: Aroma[];
   onNotify: (msg: string) => void;
 }
 
@@ -35,7 +35,7 @@ function formatReviewDate(createdAt: Review['createdAt']): string {
   });
 }
 
-export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProps) {
+export function ReviewsSection({ reviews, onNotify }: ReviewsSectionProps) {
   const [formOpen, setFormOpen] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -44,12 +44,42 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
   const [authorName, setAuthorName] = useState('');
   const [orderFolio, setOrderFolio] = useState('');
   const [aromaName, setAromaName] = useState('');
+  const [aromaSuggestions, setAromaSuggestions] = useState<Aroma[]>([]);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
 
   const [reviewQuery, setReviewQuery] = useState('');
   const [ratingFilter, setRatingFilter] = useState<'all' | 5 | 4>('all');
   const [visibleCount, setVisibleCount] = useState(9);
+
+  // Lazy autocomplete: only query up to 12 aromas when form is open and user typed >= 2 chars
+  useEffect(() => {
+    const q = aromaName.trim();
+    if (!formOpen || q.length < 2) {
+      setAromaSuggestions([]);
+      return;
+    }
+    const controller = new AbortController();
+    let active = true;
+    const timer = window.setTimeout(() => {
+      searchAromasOnDemand(
+        { q, onlyAvailable: false, includeFacets: false, page: 1, limit: 12 },
+        controller.signal
+      )
+        .then((res) => {
+          if (active) setAromaSuggestions(res.items);
+        })
+        .catch(() => {
+          // Ignore abort/network errors for optional autocomplete
+        });
+    }, 250);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [formOpen, aromaName]);
 
   const averageRating = useMemo(() => {
     if (reviews.length === 0) return null;
@@ -292,7 +322,7 @@ export function ReviewsSection({ reviews, aromas, onNotify }: ReviewsSectionProp
                     className="w-full min-h-[42px] px-3 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-base sm:text-sm text-[#161412] placeholder:text-[#8F8F8F] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white"
                   />
                   <datalist id="aion-review-aromas">
-                    {aromas.map((a) => (
+                    {aromaSuggestions.map((a) => (
                       <option key={a.id} value={a.nombre} />
                     ))}
                   </datalist>

@@ -11,7 +11,6 @@ import { PrivacyPolicyModal } from '../components/storefront/PrivacyPolicyModal'
 import { ReviewsSection } from '../components/storefront/ReviewsSection';
 import { StorefrontHome } from '../components/storefront/StorefrontHome';
 import {
-  DEFAULT_AROMAS,
   DEFAULT_BODY_CARE,
   DEFAULT_BOTTLES,
   DEFAULT_STORE_CONFIG,
@@ -48,14 +47,15 @@ export default function StorefrontApp() {
 
   const [config, setConfig] = useState<StoreConfig>(DEFAULT_STORE_CONFIG);
   const [catalogSeeded, setCatalogSeeded] = useState<boolean>(true);
-  const [aromas, setAromas] = useState<Aroma[]>(DEFAULT_AROMAS);
+  const [aromasAvailableCount, setAromasAvailableCount] = useState<number | null>(null);
+  const [orderAromas, setOrderAromas] = useState<Aroma[]>([]);
+  const [orderAromasLoaded, setOrderAromasLoaded] = useState(false);
   const [bottles, setBottles] = useState<BottleModel[]>(DEFAULT_BOTTLES);
   const [bodyCare, setBodyCare] = useState<BodyCareProduct[]>(DEFAULT_BODY_CARE);
   const [mediaReady, setMediaReady] = useState({
     config: false,
     bottles: false,
     bodyCare: false,
-    aromas: false,
   });
   const [approvedReviews, setApprovedReviews] = useState<Review[]>([]);
   const communitySeedReviews = useMemo(() => getCommunitySeedReviews(), []);
@@ -99,46 +99,53 @@ export default function StorefrontApp() {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsubs = [
-      loadStorefrontMedia((bundle) => {
-        if (bundle.configExists) {
-          setConfig(bundle.config);
-          setCatalogSeeded(true);
-        }
-        if (bundle.bottlesFromDb) {
-          setBottles(bundle.bottles);
-        }
-        if (bundle.bodyCareFromDb) {
-          setBodyCare(bundle.bodyCare);
-        }
-        if (Array.isArray(bundle.reviews)) {
-          setApprovedReviews(bundle.reviews);
-        }
-        setMediaReady((prev) => ({
-          ...prev,
-          config: prev.config || bundle.configExists,
-          bottles: prev.bottles || bundle.bottlesFromDb,
-          bodyCare: prev.bodyCare || bundle.bodyCareFromDb,
-        }));
-      }),
-      subscribeAromas((list, fromDb) => {
-        if (fromDb || list.length > 0) {
-          setAromas(list);
-        }
-        if (fromDb) {
-          setMediaReady((prev) => (prev.aromas ? prev : { ...prev, aromas: true }));
-        }
-      }),
-    ];
+    const unsubMedia = loadStorefrontMedia((bundle) => {
+      if (bundle.configExists) {
+        setConfig(bundle.config);
+        setCatalogSeeded(true);
+      }
+      if (bundle.bottlesFromDb) {
+        setBottles(bundle.bottles);
+      }
+      if (bundle.bodyCareFromDb) {
+        setBodyCare(bundle.bodyCare);
+      }
+      if (Array.isArray(bundle.reviews)) {
+        setApprovedReviews(bundle.reviews);
+      }
+      if (typeof bundle.aromasAvailableCount === 'number' && bundle.aromasAvailableCount > 0) {
+        setAromasAvailableCount(bundle.aromasAvailableCount);
+      }
+      setMediaReady((prev) => ({
+        ...prev,
+        config: prev.config || bundle.configExists,
+        bottles: prev.bottles || bundle.bottlesFromDb,
+        bodyCare: prev.bodyCare || bundle.bodyCareFromDb,
+      }));
+    });
     // Safety fallback only if the visitor is completely offline for 14s
     const fallbackTimer = window.setTimeout(() => {
-      setMediaReady({ config: true, bottles: true, bodyCare: true, aromas: true });
+      setMediaReady({ config: true, bottles: true, bodyCare: true });
     }, 14000);
     return () => {
       window.clearTimeout(fallbackTimer);
-      unsubs.forEach((u) => u());
+      unsubMedia();
     };
   }, []);
+
+  // Lazy-load aroma list ONLY if the customer actually opens "Mis pedidos" for reorder matching
+  useEffect(() => {
+    if (!myOrdersOpen || orderAromasLoaded) return;
+    const unsub = subscribeAromas((list, fromDb) => {
+      if (fromDb || list.length > 0) {
+        setOrderAromas(list);
+      }
+      if (fromDb) {
+        setOrderAromasLoaded(true);
+      }
+    });
+    return () => unsub();
+  }, [myOrdersOpen, orderAromasLoaded]);
 
   // Support direct link ?codigo=CLI-XXXX-XXXX to load customer order history on another device
   useEffect(() => {
@@ -536,8 +543,7 @@ export default function StorefrontApp() {
           <StorefrontHome
             config={config}
             configLoaded={mediaReady.config}
-            aromas={aromas}
-            aromasLoaded={mediaReady.aromas}
+            aromasAvailableCount={aromasAvailableCount}
             approvedReviews={allApprovedReviews}
             onStartConfigure={() => handleSelectTab('perfumes')}
             onOpenBodyCare={() => handleSelectTab('cuerpo')}
@@ -548,7 +554,6 @@ export default function StorefrontApp() {
         {tab === 'perfumes' && (
           <PerfumeConfigurator
             config={config}
-            aromas={aromas}
             bottles={bottles}
             bottlesLoaded={mediaReady.bottles}
             cartItems={cartItems}
@@ -568,7 +573,6 @@ export default function StorefrontApp() {
           <BodyCareSection
             products={bodyCare}
             productsLoaded={mediaReady.bodyCare}
-            aromas={aromas}
             onAddToCart={handleAddToCart}
             onNotify={notify}
           />
@@ -577,7 +581,6 @@ export default function StorefrontApp() {
         {tab === 'resenas' && (
           <ReviewsSection
             reviews={allApprovedReviews}
-            aromas={aromas}
             onNotify={notify}
           />
         )}
@@ -699,7 +702,7 @@ export default function StorefrontApp() {
         accessCode={customerAccessCode}
         onAccessCodeChange={setCustomerAccessCode}
         config={config}
-        aromas={aromas}
+        aromas={orderAromas}
         bottles={bottles}
         bodyCare={bodyCare}
         onReorderItems={handleReorderItems}

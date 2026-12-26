@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -11,6 +11,7 @@ import {
   EyeOff,
   Gift,
   Info,
+  Loader2,
   Minus,
   Plus,
   Search,
@@ -21,6 +22,10 @@ import {
   X,
 } from 'lucide-react';
 import { CONCENTRATIONS } from '../../data/defaults';
+import {
+  searchAromasOnDemand,
+  type AromaFacetStat,
+} from '../../lib/aromaSearchCache';
 import {
   calculateDiscount,
   calculatePackageTotal,
@@ -43,7 +48,6 @@ import { ConcentrationBurstOverlay } from './ConcentrationBurstOverlay';
 
 interface PerfumeConfiguratorProps {
   config: StoreConfig;
-  aromas: Aroma[];
   bottles: BottleModel[];
   bottlesLoaded?: boolean;
   cartItems: CartItem[];
@@ -67,7 +71,6 @@ function getFamilySwatchColor(family: string): string {
 
 export function PerfumeConfigurator({
   config,
-  aromas,
   bottles,
   bottlesLoaded = true,
   cartItems,
@@ -105,12 +108,25 @@ export function PerfumeConfigurator({
     [sizeBottles, selectedBottleId]
   );
 
-  // Step 2: Aroma selection
+  // Step 2: Aroma selection (on-demand paginated search + LRU cache)
   const [searchQuery, setSearchQuery] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedFamily, setSelectedFamily] = useState<string>('Todos');
   const [selectedBrand, setSelectedBrand] = useState<string>('Todas');
   const [onlyAvailable, setOnlyAvailable] = useState<boolean>(true);
   const [showAllAromas, setShowAllAromas] = useState<boolean>(false);
+  const [aromaPage, setAromaPage] = useState<number>(1);
+  const [displayedAromas, setDisplayedAromas] = useState<Aroma[]>([]);
+  const [totalMatches, setTotalMatches] = useState<number>(0);
+  const [hasMoreAromas, setHasMoreAromas] = useState<boolean>(false);
+  const [aromasLoading, setAromasLoading] = useState<boolean>(false);
+  const [aromasHasLoaded, setAromasHasLoaded] = useState<boolean>(false);
+  const [familyStats, setFamilyStats] = useState<AromaFacetStat[]>([
+    { name: 'Todos', count: 0 },
+  ]);
+  const [brandStats, setBrandStats] = useState<AromaFacetStat[]>([
+    { name: 'Todas', count: 0 },
+  ]);
   const [selectedAroma, setSelectedAroma] = useState<Aroma | null>(null);
   const [withFeromonas, setWithFeromonas] = useState(false);
   const [packageAromas, setPackageAromas] = useState<PromoAromaSelection[]>([]);
@@ -234,88 +250,93 @@ export function PerfumeConfigurator({
     : 0;
   const packagePreviewTotal = baseUnitPrice * packageRule.payFor;
 
-  const familyStats = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of aromas) {
-      if (onlyAvailable && !a.available) continue;
-      if (!a.familia) continue;
-      counts.set(a.familia, (counts.get(a.familia) || 0) + 1);
-    }
-    const sorted = Array.from(counts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
-    const totalCount = aromas.filter((a) => (!onlyAvailable ? true : a.available)).length;
-    return [
-      { name: 'Todos', count: totalCount },
-      ...sorted.map(([name, count]) => ({ name, count })),
-    ];
-  }, [aromas, onlyAvailable]);
+  // Debounce search text by 240ms to prevent intermediate queries while typing
+  useEffect(() => {
+    const trimmed = searchQuery.trim();
+    if (trimmed === debouncedSearch) return;
+    const timer = window.setTimeout(() => {
+      setAromaPage(1);
+      setDebouncedSearch(trimmed);
+    }, trimmed ? 240 : 0);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery, debouncedSearch]);
 
   const quickFamilyChips = useMemo(() => familyStats.slice(0, 7), [familyStats]);
 
-  const brandStats = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const a of aromas) {
-      if (onlyAvailable && !a.available) continue;
-      if (!a.brand) continue;
-      counts.set(a.brand, (counts.get(a.brand) || 0) + 1);
-    }
-    const sorted = Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], 'es'));
-    const totalCount = aromas.filter((a) => (!onlyAvailable ? true : a.available)).length;
-    return [
-      { name: 'Todas', count: totalCount },
-      ...sorted.map(([name, count]) => ({ name, count })),
-    ];
-  }, [aromas, onlyAvailable]);
-
-  const filteredAromas = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return aromas
-      .filter((a) => {
-        if (onlyAvailable && !a.available) return false;
-        if (selectedFamily !== 'Todos' && a.familia !== selectedFamily) return false;
-        if (selectedBrand !== 'Todas' && a.brand !== selectedBrand) return false;
-        if (!q) return true;
-        return (
-          a.nombre.toLowerCase().includes(q) ||
-          a.brand.toLowerCase().includes(q) ||
-          a.familia.toLowerCase().includes(q) ||
-          (a.caracter_energetico || '').toLowerCase().includes(q)
-        );
-      })
-      .sort(
-        (a, b) =>
-          Number(b.available) - Number(a.available) || a.nombre.localeCompare(b.nombre, 'es')
-      );
-  }, [aromas, searchQuery, selectedFamily, selectedBrand, onlyAvailable]);
-
-  // Curated 6 featured aromas across diverse olfactory families for effortless initial discovery
-  const featuredAromas = useMemo(() => {
-    const pool = filteredAromas.filter((a) => a.available);
-    if (pool.length <= 6) return pool;
-    const picked: Aroma[] = [];
-    const seenFamilies = new Set<string>();
-    for (const item of pool) {
-      if (picked.length >= 6) break;
-      if (!seenFamilies.has(item.familia)) {
-        seenFamilies.add(item.familia);
-        picked.push(item);
-      }
-    }
-    for (const item of pool) {
-      if (picked.length >= 6) break;
-      if (!picked.some((p) => p.codigo === item.codigo)) {
-        picked.push(item);
-      }
-    }
-    return picked;
-  }, [filteredAromas]);
-
   const hasActiveAromaFilters =
+    Boolean(debouncedSearch) || selectedFamily !== 'Todos' || selectedBrand !== 'Todas';
+  const hasAnyFilterInput =
     Boolean(searchQuery.trim()) || selectedFamily !== 'Todos' || selectedBrand !== 'Todas';
+  const isFeaturedMode = !showAllAromas && !hasActiveAromaFilters;
 
-  const displayedAromas =
-    showAllAromas || hasActiveAromaFilters ? filteredAromas : featuredAromas;
+  // Lazy on-demand aroma query: ONLY executes when user enters Step 2
+  useEffect(() => {
+    if (step !== 2) return;
+    const controller = new AbortController();
+    let active = true;
+    setAromasLoading(true);
+
+    searchAromasOnDemand(
+      {
+        q: debouncedSearch,
+        familia: selectedFamily,
+        brand: selectedBrand,
+        onlyAvailable,
+        featured: isFeaturedMode,
+        includeFacets: true,
+        page: aromaPage,
+        limit: isFeaturedMode ? 6 : 36,
+      },
+      controller.signal
+    )
+      .then((res) => {
+        if (!active) return;
+        setDisplayedAromas((prev) => {
+          if (aromaPage <= 1) return res.items;
+          const seen = new Set(prev.map((item) => item.id || item.codigo));
+          const merged = [...prev];
+          for (const item of res.items) {
+            const key = item.id || item.codigo;
+            if (!seen.has(key)) {
+              seen.add(key);
+              merged.push(item);
+            }
+          }
+          return merged;
+        });
+        setTotalMatches(res.totalMatches);
+        setHasMoreAromas(res.hasMore);
+        if (res.families && res.families.length > 0) {
+          setFamilyStats(res.families);
+        }
+        if (res.brands && res.brands.length > 0) {
+          setBrandStats(res.brands);
+        }
+        setAromasHasLoaded(true);
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+      })
+      .finally(() => {
+        if (active) setAromasLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [
+    step,
+    debouncedSearch,
+    selectedFamily,
+    selectedBrand,
+    onlyAvailable,
+    isFeaturedMode,
+    aromaPage,
+  ]);
+
   const showingFeaturedOnly =
-    !showAllAromas && !hasActiveAromaFilters && filteredAromas.length > featuredAromas.length;
+    isFeaturedMode && totalMatches > displayedAromas.length;
 
   const handleSizeChange = (newSize: BottleSize) => {
     if (newSize === size) return;
@@ -1227,7 +1248,10 @@ export function PerfumeConfigurator({
                     <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setOnlyAvailable((v) => !v)}
+                        onClick={() => {
+                          setAromaPage(1);
+                          setOnlyAvailable((v) => !v);
+                        }}
                         className={`min-h-[36px] px-3 py-1.5 rounded-[8px] text-xs font-medium border transition-colors cursor-pointer whitespace-nowrap ${
                           onlyAvailable
                             ? 'bg-[#161412] border-[#161412] text-white'
@@ -1268,7 +1292,11 @@ export function PerfumeConfigurator({
                       {searchQuery && (
                         <button
                           type="button"
-                          onClick={() => setSearchQuery('')}
+                          onClick={() => {
+                            setSearchQuery('');
+                            setDebouncedSearch('');
+                            setAromaPage(1);
+                          }}
                           aria-label="Limpiar búsqueda"
                           className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-[6px] flex items-center justify-center text-[#555555] hover:text-[#161412] hover:bg-[#F7F7F7] cursor-pointer"
                         >
@@ -1287,7 +1315,10 @@ export function PerfumeConfigurator({
                           <button
                             key={fam.name}
                             type="button"
-                            onClick={() => setSelectedFamily(fam.name)}
+                            onClick={() => {
+                              setAromaPage(1);
+                              setSelectedFamily(fam.name);
+                            }}
                             className={`min-h-[34px] px-3 py-1 rounded-[8px] text-xs font-medium whitespace-nowrap shrink-0 border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                               active
                                 ? 'bg-[#161412] border-[#161412] text-white'
@@ -1320,7 +1351,10 @@ export function PerfumeConfigurator({
                         <select
                           id="aion-family-select"
                           value={selectedFamily}
-                          onChange={(e) => setSelectedFamily(e.target.value)}
+                          onChange={(e) => {
+                            setAromaPage(1);
+                            setSelectedFamily(e.target.value);
+                          }}
                           className="w-full min-h-[42px] appearance-none pl-3.5 pr-9 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-base sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white transition-all cursor-pointer"
                         >
                           {familyStats.map((fam) => (
@@ -1346,7 +1380,10 @@ export function PerfumeConfigurator({
                         <select
                           id="aion-brand-select"
                           value={selectedBrand}
-                          onChange={(e) => setSelectedBrand(e.target.value)}
+                          onChange={(e) => {
+                            setAromaPage(1);
+                            setSelectedBrand(e.target.value);
+                          }}
                           className="w-full min-h-[42px] appearance-none pl-3.5 pr-9 py-2 bg-[#F7F7F7] border border-[#E5E5E5] rounded-[8px] text-base sm:text-sm font-medium text-[#161412] focus:outline-none focus:border-[#8C6A3B] focus:ring-2 focus:ring-[#8C6A3B]/20 focus:bg-white transition-all cursor-pointer"
                         >
                           {brandStats.map((b) => (
@@ -1364,33 +1401,46 @@ export function PerfumeConfigurator({
 
                   {/* Single Clean Status Bar */}
                   <div className="flex flex-wrap items-center justify-between gap-2 pb-3.5 mb-4 border-b border-[#EFEFEF]">
-                    <span className="text-xs text-[#555555]">
+                    <span className="text-xs text-[#555555] inline-flex items-center gap-1.5">
+                      {aromasLoading && (
+                        <Loader2 className="w-3.5 h-3.5 text-[#8C6A3B] animate-spin shrink-0" />
+                      )}
                       {showingFeaturedOnly ? (
-                        <>
+                        <span>
                           <strong className="text-[#161412]">Selección destacada</strong> · Mostrando{' '}
                           <span className="tabular-nums font-medium">{displayedAromas.length}</span>{' '}
-                          de <span className="tabular-nums font-medium">{filteredAromas.length}</span>{' '}
+                          de <span className="tabular-nums font-medium">{totalMatches}</span>{' '}
                           fragancias
-                        </>
-                      ) : (
-                        <>
+                        </span>
+                      ) : displayedAromas.length < totalMatches ? (
+                        <span>
                           Mostrando{' '}
                           <strong className="text-[#161412] tabular-nums">
-                            {filteredAromas.length}
+                            {displayedAromas.length}
                           </strong>{' '}
-                          {filteredAromas.length === 1 ? 'aroma' : 'aromas'}
-                        </>
+                          de{' '}
+                          <strong className="text-[#161412] tabular-nums">{totalMatches}</strong>{' '}
+                          {totalMatches === 1 ? 'aroma' : 'aromas'}
+                        </span>
+                      ) : (
+                        <span>
+                          Mostrando{' '}
+                          <strong className="text-[#161412] tabular-nums">{totalMatches}</strong>{' '}
+                          {totalMatches === 1 ? 'aroma' : 'aromas'}
+                        </span>
                       )}
                     </span>
 
                     <div className="flex items-center gap-2">
-                      {hasActiveAromaFilters && (
+                      {hasAnyFilterInput && (
                         <button
                           type="button"
                           onClick={() => {
                             setSearchQuery('');
+                            setDebouncedSearch('');
                             setSelectedFamily('Todos');
                             setSelectedBrand('Todas');
+                            setAromaPage(1);
                           }}
                           className="min-h-[32px] px-3 py-1 rounded-[8px] text-xs font-medium text-[#8C6A3B] bg-[#FAFAFA] hover:bg-[#EFEFEF] transition-colors cursor-pointer"
                         >
@@ -1400,7 +1450,10 @@ export function PerfumeConfigurator({
                       {!hasActiveAromaFilters && showAllAromas && (
                         <button
                           type="button"
-                          onClick={() => setShowAllAromas(false)}
+                          onClick={() => {
+                            setAromaPage(1);
+                            setShowAllAromas(false);
+                          }}
                           className="min-h-[32px] px-3 py-1 rounded-[8px] text-xs font-medium bg-[#F7F7F7] border border-[#E5E5E5] text-[#161412] hover:bg-[#F2F2F2] inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <EyeOff className="w-3.5 h-3.5" />
@@ -1411,7 +1464,16 @@ export function PerfumeConfigurator({
                   </div>
 
                   {/* Aroma Results Grid (No nested desktop scroll trap) */}
-                  {displayedAromas.length === 0 ? (
+                  {aromasLoading && !aromasHasLoaded && displayedAromas.length === 0 ? (
+                    <div className="grid grid-cols-2 gap-2.5 sm:gap-3" aria-busy="true">
+                      {[1, 2, 3, 4, 5, 6].map((n) => (
+                        <div
+                          key={n}
+                          className="rounded-[12px] border border-[#EFEFEF] bg-[#F7F7F7] p-4 h-36 animate-pulse"
+                        />
+                      ))}
+                    </div>
+                  ) : displayedAromas.length === 0 ? (
                     <div className="py-10 px-4 text-center border border-dashed border-[#E5E5E5] rounded-[12px] bg-[#F7F7F7]">
                       <p className="text-sm text-[#161412] font-semibold mb-1">
                         No encontramos aromas con esos filtros
@@ -1423,10 +1485,12 @@ export function PerfumeConfigurator({
                         type="button"
                         onClick={() => {
                           setSearchQuery('');
+                          setDebouncedSearch('');
                           setSelectedFamily('Todos');
                           setSelectedBrand('Todas');
                           setOnlyAvailable(false);
                           setShowAllAromas(true);
+                          setAromaPage(1);
                         }}
                         className="min-h-[40px] px-5 py-2 text-[13px] font-medium bg-[#161412] text-white rounded-[8px] hover:bg-[#2B2621] transition-colors cursor-pointer"
                       >
@@ -1564,16 +1628,35 @@ export function PerfumeConfigurator({
                         })}
                       </div>
 
-                      {/* Single Clean Expand Catalog CTA */}
+                      {/* Single Clean Expand Catalog CTA or Paginated Load More */}
                       {showingFeaturedOnly && (
                         <div className="mt-5 pt-4 border-t border-[#EFEFEF] text-center">
                           <button
                             type="button"
-                            onClick={() => setShowAllAromas(true)}
+                            onClick={() => {
+                              setAromaPage(1);
+                              setShowAllAromas(true);
+                            }}
                             className="min-h-[44px] px-6 py-2.5 bg-[#161412] hover:bg-[#2B2621] text-white text-sm font-medium rounded-[8px] shadow-boutique-card inline-flex items-center gap-2 transition-colors cursor-pointer"
                           >
                             <Eye className="w-4 h-4 text-[#D4B47A]" />
-                            <span>Explorar todo el catálogo ({filteredAromas.length} aromas)</span>
+                            <span>Explorar todo el catálogo ({totalMatches} aromas)</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {!showingFeaturedOnly && hasMoreAromas && (
+                        <div className="mt-5 pt-4 border-t border-[#EFEFEF] text-center">
+                          <button
+                            type="button"
+                            disabled={aromasLoading}
+                            onClick={() => setAromaPage((p) => p + 1)}
+                            className="min-h-[42px] px-5 py-2.5 bg-white hover:bg-[#F7F7F7] border border-[#D4D4D4] hover:border-[#8C6A3B] text-[#161412] text-sm font-medium rounded-[8px] inline-flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                          >
+                            {aromasLoading && <Loader2 className="w-4 h-4 animate-spin text-[#8C6A3B]" />}
+                            <span>
+                              Cargar más aromas (mostrando {displayedAromas.length} de {totalMatches})
+                            </span>
                           </button>
                         </div>
                       )}

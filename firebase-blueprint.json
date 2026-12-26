@@ -714,6 +714,40 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "CatalogSnapshot": {
+      "title": "CatalogSnapshot",
+      "description": "Compact chunked catalog snapshot documents (aromas_meta and aromas_0..N) written by admins to cut Firestore read units by ~96%.",
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["aromas_meta", "aromas_chunk"]
+        },
+        "chunkCount": {
+          "type": "number"
+        },
+        "totalCount": {
+          "type": "number"
+        },
+        "availableCount": {
+          "type": "number"
+        },
+        "chunkIndex": {
+          "type": "number"
+        },
+        "version": {
+          "type": "number"
+        },
+        "items": {
+          "type": "array"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["kind", "version", "updatedAt"]
     }
   },
   "firestore": {
@@ -768,6 +802,10 @@
     "/customerPortals/{accessCode}/orders/{orderId}": {
       "schema": { "$ref": "#/entities/CustomerPortalOrder" },
       "description": "PII-minimized customer order history accessible across devices using the exact high-entropy accessCode."
+    },
+    "/catalogSnapshots/{snapshotId}": {
+      "schema": { "$ref": "#/entities/CatalogSnapshot" },
+      "description": "Compact chunked catalog snapshots (aromas_meta and aromas_0..N); public exact-ID get only, admin-only write/delete."
     }
   }
 }
