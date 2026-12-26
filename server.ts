@@ -4,6 +4,11 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import {
+  handleGetCatalogAromas,
+  handleGetCatalogMedia,
+  handleInvalidateCatalogCache,
+} from './src/server/catalogCore.ts';
+import {
   handleAdminGetCollaboratorChannels,
   handleCollaboratorLogin,
 } from './src/server/collaboratorCore.ts';
@@ -36,7 +41,10 @@ app.use((req, res, next) => {
   if (IS_PRODUCTION) {
     res.setHeader('Strict-Transport-Security', 'max-age=63072000; includeSubDomains');
   }
-  if (req.path.startsWith('/api/')) {
+  const isPublicCachedCatalog =
+    req.method === 'GET' &&
+    (req.path === '/api/catalog/aromas' || req.path === '/api/catalog/media');
+  if (req.path.startsWith('/api/') && !isPublicCachedCatalog) {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
   }
   next();
@@ -123,6 +131,31 @@ app.post('/api/telegram/test', async (req: Request, res: Response) => {
 // Admin server secrets & integrations verification (Firebase Admin Bearer token required)
 app.get('/api/admin/secrets-check', async (req: Request, res: Response) => {
   const result = await handleAdminSecretsCheck(req.headers);
+  res.status(result.status).json(result.body);
+});
+
+// Public CDN-cached storefront catalog endpoints (protects Firestore read quota)
+app.get('/api/catalog/aromas', async (req: Request, res: Response) => {
+  const result = await handleGetCatalogAromas(req.headers, req.socket.remoteAddress);
+  if (result.cacheControl) {
+    res.setHeader('Cache-Control', result.cacheControl);
+  }
+  res.status(result.status).json(result.body);
+});
+
+app.get('/api/catalog/media', async (req: Request, res: Response) => {
+  const result = await handleGetCatalogMedia(req.headers, req.socket.remoteAddress);
+  if (result.cacheControl) {
+    res.setHeader('Cache-Control', result.cacheControl);
+  }
+  res.status(result.status).json(result.body);
+});
+
+app.post('/api/catalog/invalidate', async (req: Request, res: Response) => {
+  const result = await handleInvalidateCatalogCache(
+    req.body as Record<string, unknown> | undefined,
+    req.headers
+  );
   res.status(result.status).json(result.body);
 });
 

@@ -21,15 +21,12 @@ import { buildWhatsAppSupportUrl, getTotalCartUnits } from '../lib/pricing';
 import {
   getSavedCustomerAccessCode,
   isValidCustomerAccessCodeFormat,
+  loadStorefrontMedia,
   lookupPromoCode,
   normalizeCustomerAccessCode,
   saveCustomerAccessCodeToDevice,
   saveVerifiedPaymentSessionToBrowser,
-  subscribeApprovedReviews,
   subscribeAromas,
-  subscribeBodyCare,
-  subscribeBottles,
-  subscribeStoreConfig,
 } from '../lib/storeService';
 import type {
   Aroma,
@@ -103,27 +100,35 @@ export default function StorefrontApp() {
 
   useEffect(() => {
     const unsubs = [
-      subscribeStoreConfig((c, exists) => {
-        setConfig(c);
-        setCatalogSeeded(exists);
-        setMediaReady((prev) => (prev.config ? prev : { ...prev, config: true }));
+      loadStorefrontMedia((bundle) => {
+        if (bundle.configExists) {
+          setConfig(bundle.config);
+          setCatalogSeeded(true);
+        }
+        if (bundle.bottlesFromDb) {
+          setBottles(bundle.bottles);
+        }
+        if (bundle.bodyCareFromDb) {
+          setBodyCare(bundle.bodyCare);
+        }
+        if (Array.isArray(bundle.reviews)) {
+          setApprovedReviews(bundle.reviews);
+        }
+        setMediaReady((prev) => ({
+          ...prev,
+          config: prev.config || bundle.configExists,
+          bottles: prev.bottles || bundle.bottlesFromDb,
+          bodyCare: prev.bodyCare || bundle.bodyCareFromDb,
+        }));
       }),
-      subscribeAromas(
-        (list) => {
+      subscribeAromas((list, fromDb) => {
+        if (fromDb || list.length > 0) {
           setAromas(list);
+        }
+        if (fromDb) {
           setMediaReady((prev) => (prev.aromas ? prev : { ...prev, aromas: true }));
-        },
-        { realtime: false }
-      ),
-      subscribeBottles((list) => {
-        setBottles(list);
-        setMediaReady((prev) => (prev.bottles ? prev : { ...prev, bottles: true }));
+        }
       }),
-      subscribeBodyCare((list) => {
-        setBodyCare(list);
-        setMediaReady((prev) => (prev.bodyCare ? prev : { ...prev, bodyCare: true }));
-      }),
-      subscribeApprovedReviews((list) => setApprovedReviews(list)),
     ];
     // Safety fallback only if the visitor is completely offline for 14s
     const fallbackTimer = window.setTimeout(() => {

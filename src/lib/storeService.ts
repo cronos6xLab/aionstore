@@ -3,8 +3,6 @@ import {
   deleteDoc,
   doc,
   getDoc,
-  getDocFromServer,
-  getDocsFromServer,
   limit,
   onSnapshot,
   orderBy,
@@ -45,7 +43,7 @@ import type {
   StoreConfig,
 } from '../types';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { generateOrderFolio, sanitizeDocId } from './pricing';
 
 interface FirestoreRestValue {
@@ -231,291 +229,524 @@ function mergeStoreConfig(data: Partial<StoreConfig>): StoreConfig {
   };
 }
 
+// ============================================================================
+// CDN + BROWSER CATALOG CACHING (PROTECTS FIRESTORE READ QUOTA)
+// ============================================================================
+const AROMAS_CACHE_KEY = 'aion_catalog_aromas_v1';
+const MEDIA_CACHE_KEY = 'aion_catalog_media_v2';
+const ADMIN_MEDIA_DIRTY_KEY = 'aion_admin_media_dirty_until_v1';
+const AROMAS_CACHE_TTL_MS = 4 * 60 * 60 * 1000; // 4 hours
+const MEDIA_CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export interface StorefrontMediaBundle {
+  config: StoreConfig;
+  configExists: boolean;
+  bottles: BottleModel[];
+  bottlesFromDb: boolean;
+  bodyCare: BodyCareProduct[];
+  bodyCareFromDb: boolean;
+  reviews: Review[];
+  cachedAt: number;
+}
+
+let aromasMemoryCache: { items: Aroma[]; fromDb: boolean; savedAt: number } | null = null;
+let aromasInflight: Promise<{ items: Aroma[]; fromDb: boolean } | null> | null = null;
+const aromasListeners = new Set<(aromas: Aroma[], fromDb: boolean) => void>();
+
+function readStoredAromasCache(): { items: Aroma[]; fromDb: boolean; savedAt: number } | null {
+  try {
+    const raw = localStorage.getItem(AROMAS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { items?: Aroma[]; fromDb?: boolean; savedAt?: number };
+    if (
+      !parsed ||
+      !Array.isArray(parsed.items) ||
+      parsed.items.length === 0 ||
+      typeof parsed.savedAt !== 'number'
+    ) {
+      return null;
+    }
+    if (Date.now() - parsed.savedAt > AROMAS_CACHE_TTL_MS) return null;
+    return {
+      items: parsed.items,
+      fromDb: Boolean(parsed.fromDb),
+      savedAt: parsed.savedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredAromasCache(items: Aroma[], fromDb: boolean): void {
+  const entry = { items, fromDb, savedAt: Date.now() };
+  aromasMemoryCache = entry;
+  try {
+    localStorage.setItem(AROMAS_CACHE_KEY, JSON.stringify(entry));
+  } catch {
+    // Ignore private-browsing or quota storage errors
+  }
+}
+
+function broadcastAromas(items: Aroma[], fromDb: boolean): void {
+  aromasListeners.forEach((listener) => {
+    try {
+      listener(items, fromDb);
+    } catch {
+      // Ignore individual listener errors
+    }
+  });
+}
+
+function readStoredMediaCache(allowStale = false): {
+  bundle: StorefrontMediaBundle;
+  isFresh: boolean;
+} | null {
+  try {
+    const raw = localStorage.getItem(MEDIA_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as StorefrontMediaBundle;
+    if (
+      !parsed ||
+      typeof parsed.cachedAt !== 'number' ||
+      !parsed.config ||
+      !parsed.configExists ||
+      !parsed.bottlesFromDb ||
+      !parsed.bodyCareFromDb
+    ) {
+      return null;
+    }
+    const isFresh = Date.now() - parsed.cachedAt <= MEDIA_CACHE_TTL_MS;
+    if (!isFresh && !allowStale) return null;
+    return { bundle: parsed, isFresh };
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredMediaCache(bundle: StorefrontMediaBundle): void {
+  // Never persist unverified default stock images over real Admin photos
+  if (!bundle.configExists || !bundle.bottlesFromDb || !bundle.bodyCareFromDb) {
+    return;
+  }
+  try {
+    localStorage.setItem(MEDIA_CACHE_KEY, JSON.stringify(bundle));
+  } catch {
+    // Ignore storage quota errors (e.g., iOS private mode)
+  }
+}
+
+function patchStoredMediaCache(
+  updater: (prev: StorefrontMediaBundle) => StorefrontMediaBundle
+): void {
+  const existing = readStoredMediaCache(true)?.bundle;
+  if (!existing) return;
+  try {
+    const next = { ...updater(existing), cachedAt: Date.now() };
+    localStorage.setItem(MEDIA_CACHE_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function markAdminMediaDirty(): void {
+  try {
+    localStorage.setItem(ADMIN_MEDIA_DIRTY_KEY, String(Date.now() + 6 * 60 * 1000));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function isAdminMediaDirty(): boolean {
+  try {
+    const raw = localStorage.getItem(ADMIN_MEDIA_DIRTY_KEY);
+    if (!raw) return false;
+    const until = Number(raw);
+    if (!Number.isFinite(until) || Date.now() > until) {
+      localStorage.removeItem(ADMIN_MEDIA_DIRTY_KEY);
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function notifyServerCatalogInvalidated(scope: 'all' | 'aromas' | 'media'): Promise<void> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return;
+    const token = await user.getIdToken();
+    await fetch('/api/catalog/invalidate', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({ scope }),
+    });
+  } catch {
+    // Best-effort server cache clear
+  }
+}
+
+async function fetchAromasFromCdnOrFirestore(): Promise<{
+  items: Aroma[];
+  fromDb: boolean;
+} | null> {
+  // 1. Primary path: Vercel Edge CDN / server-cached endpoint (0 Firestore reads on cache HIT)
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 14000);
+    try {
+      const resp = await fetch('/api/catalog/aromas', {
+        method: 'GET',
+        signal: controller.signal,
+      });
+      if (resp.ok) {
+        const json = (await resp.json()) as { items?: Aroma[]; fromDb?: boolean };
+        if (json && Array.isArray(json.items) && json.items.length > 0) {
+          return { items: json.items, fromDb: Boolean(json.fromDb) };
+        }
+      }
+    } finally {
+      window.clearTimeout(timer);
+    }
+  } catch {
+    // Fall through to direct Firestore REST fallback
+  }
+
+  // 2. Resilient fallback: direct Firestore REST query
+  const restRes = await fetchFirestoreCollectionRest('aromas', 20000);
+  if (restRes.status === 'ok') {
+    if (restRes.docs.length === 0) {
+      return { items: DEFAULT_AROMAS, fromDb: false };
+    }
+    const items = restRes.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<Aroma, 'id'>) }))
+      .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    return { items, fromDb: true };
+  }
+
+  return null;
+}
+
+async function loadAromasCached(forceNetwork = false): Promise<{
+  items: Aroma[];
+  fromDb: boolean;
+} | null> {
+  if (!forceNetwork) {
+    if (aromasMemoryCache && Date.now() - aromasMemoryCache.savedAt <= AROMAS_CACHE_TTL_MS) {
+      return { items: aromasMemoryCache.items, fromDb: aromasMemoryCache.fromDb };
+    }
+    const stored = readStoredAromasCache();
+    if (stored) {
+      aromasMemoryCache = stored;
+      return { items: stored.items, fromDb: stored.fromDb };
+    }
+  }
+
+  if (!aromasInflight) {
+    aromasInflight = fetchAromasFromCdnOrFirestore().finally(() => {
+      aromasInflight = null;
+    });
+  }
+
+  const result = await aromasInflight;
+  if (result && result.fromDb) {
+    writeStoredAromasCache(result.items, result.fromDb);
+  }
+  return result;
+}
+
+async function fetchDirectMediaBundleFromFirestore(
+  previousVerified: StorefrontMediaBundle | null
+): Promise<StorefrontMediaBundle | null> {
+  const [cfgRes, bottlesRes, bodyCareRes] = await Promise.all([
+    fetchFirestoreDocRest('storeConfig/main', 10000),
+    fetchFirestoreCollectionRest('bottles', 12000),
+    fetchFirestoreCollectionRest('bodyCare', 12000),
+  ]);
+
+  if (cfgRes.status === 'error' && bottlesRes.status === 'error' && bodyCareRes.status === 'error') {
+    return previousVerified;
+  }
+
+  // Never downgrade a verified Admin image to a default placeholder if one slice fails (e.g., 429)
+  const configExists =
+    cfgRes.status === 'ok'
+      ? true
+      : cfgRes.status === 'not_found'
+      ? false
+      : Boolean(previousVerified?.configExists);
+  const config =
+    cfgRes.status === 'ok'
+      ? mergeStoreConfig(cfgRes.data as Partial<StoreConfig>)
+      : cfgRes.status === 'not_found'
+      ? DEFAULT_STORE_CONFIG
+      : previousVerified?.config || DEFAULT_STORE_CONFIG;
+
+  const bottlesFromDb =
+    bottlesRes.status === 'ok'
+      ? bottlesRes.docs.length > 0
+      : Boolean(previousVerified?.bottlesFromDb);
+  const bottles =
+    bottlesRes.status === 'ok'
+      ? bottlesRes.docs.length > 0
+        ? bottlesRes.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<BottleModel, 'id'>) }))
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+        : DEFAULT_BOTTLES
+      : previousVerified?.bottles || DEFAULT_BOTTLES;
+
+  const bodyCareFromDb =
+    bodyCareRes.status === 'ok'
+      ? bodyCareRes.docs.length > 0
+      : Boolean(previousVerified?.bodyCareFromDb);
+  const bodyCare =
+    bodyCareRes.status === 'ok'
+      ? bodyCareRes.docs.length > 0
+        ? bodyCareRes.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<BodyCareProduct, 'id'>) }))
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+        : DEFAULT_BODY_CARE
+      : previousVerified?.bodyCare || DEFAULT_BODY_CARE;
+
+  return {
+    config,
+    configExists,
+    bottles,
+    bottlesFromDb,
+    bodyCare,
+    bodyCareFromDb,
+    reviews: previousVerified?.reviews || [],
+    cachedAt: Date.now(),
+  };
+}
+
+/**
+ * Storefront-optimized loader for config, bottles, bodyCare, and approved reviews.
+ * Uses localStorage stale-while-revalidate for verified Admin images + 1 CDN-cached HTTP call
+ * (/api/catalog/media) so real custom images appear instantly and never regress to defaults.
+ */
+export function loadStorefrontMedia(
+  onData: (bundle: StorefrontMediaBundle) => void
+): Unsubscribe {
+  let disposed = false;
+  let loaded = false;
+
+  const run = async () => {
+    const adminBypass = isAdminMediaDirty();
+    const stored = readStoredMediaCache(true);
+
+    // 1. Immediately display verified Admin images from localStorage (0ms, zero old-image flash)
+    if (stored) {
+      loaded = true;
+      if (!disposed) onData(stored.bundle);
+      if (stored.isFresh && !adminBypass) {
+        return;
+      }
+    }
+
+    // 2. Normal visitors: refresh from Vercel Edge CDN (/api/catalog/media)
+    if (!adminBypass) {
+      try {
+        const controller = new AbortController();
+        const timer = window.setTimeout(() => controller.abort(), 12000);
+        try {
+          const resp = await fetch('/api/catalog/media', {
+            method: 'GET',
+            signal: controller.signal,
+          });
+          if (resp.ok) {
+            const json = (await resp.json()) as StorefrontMediaBundle;
+            if (
+              json &&
+              json.config &&
+              Array.isArray(json.bottles) &&
+              json.configExists &&
+              json.bottlesFromDb &&
+              json.bodyCareFromDb
+            ) {
+              const bundle: StorefrontMediaBundle = {
+                ...json,
+                config: mergeStoreConfig(json.config),
+                cachedAt: Date.now(),
+              };
+              writeStoredMediaCache(bundle);
+              loaded = true;
+              if (!disposed) onData(bundle);
+              return;
+            }
+          }
+        } finally {
+          window.clearTimeout(timer);
+        }
+      } catch {
+        // Fall through to direct Firestore REST fallback
+      }
+    }
+
+    // 3. Direct Firestore REST fallback (or immediate Admin refresh) — preserves verified images on partial failure
+    const direct = await fetchDirectMediaBundleFromFirestore(stored?.bundle || null);
+    if (disposed) return;
+    if (direct) {
+      writeStoredMediaCache(direct);
+      loaded = true;
+      onData(direct);
+    }
+  };
+
+  const handleOnline = () => {
+    if (!disposed && !loaded) {
+      void run();
+    }
+  };
+
+  void run();
+  window.addEventListener('online', handleOnline);
+
+  return () => {
+    disposed = true;
+    window.removeEventListener('online', handleOnline);
+  };
+}
+
+/**
+ * Single-listener StoreConfig subscription for Admin Panel (no duplicate REST or visibilitychange refetch).
+ */
 export function subscribeStoreConfig(
   onData: (config: StoreConfig, existsInDb: boolean) => void
 ): Unsubscribe {
   const ref = doc(db, 'storeConfig', 'main');
-  let disposed = false;
-  let hasServerData = false;
-  let activeUnsub: Unsubscribe | null = null;
-  let retryTimer: number | null = null;
-  let listenerStartTimer: number | null = null;
-  let listenerAttempts = 0;
-  let lastFetchMs = 0;
-
-  const fetchFreshFromServer = async (maxAttempts = 4) => {
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      if (disposed) return;
-
-      // Primary fast path: direct HTTPS REST (no WebChannel stall on iOS Safari / mobile networks)
-      const restRes = await fetchFirestoreDocRest('storeConfig/main', 9000);
-      if (disposed) return;
-      if (restRes.status === 'ok') {
-        lastFetchMs = Date.now();
-        hasServerData = true;
-        onData(mergeStoreConfig(restRes.data as Partial<StoreConfig>), true);
-        return;
-      }
-      if (restRes.status === 'not_found') {
-        lastFetchMs = Date.now();
-        hasServerData = true;
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (snap.exists()) {
+        onData(mergeStoreConfig(snap.data() as Partial<StoreConfig>), true);
+      } else if (!snap.metadata.fromCache) {
         onData(DEFAULT_STORE_CONFIG, false);
-        return;
       }
-
-      // Secondary fallback via Firestore SDK
-      try {
-        const snap = await getDocFromServer(ref);
-        if (disposed) return;
-        lastFetchMs = Date.now();
-        hasServerData = true;
-        if (snap.exists()) {
-          onData(mergeStoreConfig(snap.data() as Partial<StoreConfig>), true);
+    },
+    (error) => {
+      console.warn('StoreConfig listener fallback:', error.message);
+      void fetchFirestoreDocRest('storeConfig/main', 10000).then((res) => {
+        if (res.status === 'ok') {
+          onData(mergeStoreConfig(res.data as Partial<StoreConfig>), true);
         } else {
           onData(DEFAULT_STORE_CONFIG, false);
         }
-        return;
-      } catch (err) {
-        if (disposed) return;
-        if (attempt === maxAttempts - 1) {
-          console.warn(
-            'StoreConfig server fetch retry exhausted:',
-            err instanceof Error ? err.message : String(err)
-          );
-          if (!hasServerData) {
-            onData(DEFAULT_STORE_CONFIG, false);
-          }
-          return;
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
-      }
+      });
     }
-  };
-
-  const attachListener = () => {
-    if (disposed) return;
-    activeUnsub?.();
-    activeUnsub = onSnapshot(
-      ref,
-      (snap) => {
-        if (disposed) return;
-        listenerAttempts = 0;
-        if (snap.exists()) {
-          hasServerData = true;
-          onData(mergeStoreConfig(snap.data() as Partial<StoreConfig>), true);
-        } else if (!snap.metadata.fromCache) {
-          hasServerData = true;
-          onData(DEFAULT_STORE_CONFIG, false);
-        }
-      },
-      (error) => {
-        if (disposed) return;
-        console.warn('StoreConfig listener warning:', error.message);
-        if (listenerAttempts < 5) {
-          listenerAttempts += 1;
-          const delayMs = Math.min(15000, 1800 * listenerAttempts);
-          retryTimer = window.setTimeout(() => {
-            void fetchFreshFromServer(2);
-            attachListener();
-          }, delayMs);
-        } else if (!hasServerData) {
-          onData(DEFAULT_STORE_CONFIG, false);
-        }
-      }
-    );
-  };
-
-  const handleResume = () => {
-    if (disposed) return;
-    if (document.visibilityState === 'hidden') return;
-    if (Date.now() - lastFetchMs < 5000) return;
-    void fetchFreshFromServer(2);
-  };
-
-  void fetchFreshFromServer(4);
-  listenerStartTimer = window.setTimeout(() => {
-    attachListener();
-  }, 200);
-  window.addEventListener('online', handleResume);
-  document.addEventListener('visibilitychange', handleResume);
-
-  return () => {
-    disposed = true;
-    activeUnsub?.();
-    if (retryTimer !== null) window.clearTimeout(retryTimer);
-    if (listenerStartTimer !== null) window.clearTimeout(listenerStartTimer);
-    window.removeEventListener('online', handleResume);
-    document.removeEventListener('visibilitychange', handleResume);
-  };
-}
-
-function subscribeResilientCollection<T>(
-  collectionName: string,
-  fallbackData: T[],
-  mapAndSort: (docs: Array<{ id: string; data: () => Record<string, unknown> }>) => T[],
-  onData: (items: T[], fromDb: boolean) => void,
-  options?: { realtime?: boolean; timeoutMs?: number }
-): Unsubscribe {
-  const enableRealtime = options?.realtime !== false;
-  const timeoutMs = options?.timeoutMs ?? 15000;
-  const colRef = collection(db, collectionName);
-  let disposed = false;
-  let hasServerData = false;
-  let activeUnsub: Unsubscribe | null = null;
-  let retryTimer: number | null = null;
-  let listenerStartTimer: number | null = null;
-  let listenerAttempts = 0;
-  let lastFetchMs = 0;
-
-  const fetchFreshFromServer = async (maxAttempts = 4) => {
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      if (disposed) return;
-
-      // Primary fast path: independent HTTP/2 REST runQuery (never blocked by other collections)
-      const restRes = await fetchFirestoreCollectionRest(collectionName, timeoutMs);
-      if (disposed) return;
-      if (restRes.status === 'ok') {
-        lastFetchMs = Date.now();
-        hasServerData = true;
-        if (restRes.docs.length === 0) {
-          onData(fallbackData, false);
-        } else {
-          onData(mapAndSort(restRes.docs), true);
-        }
-        return;
-      }
-
-      // Secondary fallback via Firestore SDK
-      try {
-        const snap = await getDocsFromServer(colRef);
-        if (disposed) return;
-        lastFetchMs = Date.now();
-        hasServerData = true;
-        if (snap.empty) {
-          onData(fallbackData, false);
-        } else {
-          onData(mapAndSort(snap.docs), true);
-        }
-        return;
-      } catch (err) {
-        if (disposed) return;
-        if (attempt === maxAttempts - 1) {
-          console.warn(
-            `${collectionName} server fetch retry exhausted:`,
-            err instanceof Error ? err.message : String(err)
-          );
-          if (!hasServerData) {
-            onData(fallbackData, false);
-          }
-          return;
-        }
-        await new Promise((resolve) => window.setTimeout(resolve, 900 * (attempt + 1)));
-      }
-    }
-  };
-
-  const attachListener = () => {
-    if (disposed || !enableRealtime) return;
-    activeUnsub?.();
-    activeUnsub = onSnapshot(
-      colRef,
-      (snap) => {
-        if (disposed) return;
-        listenerAttempts = 0;
-        if (snap.empty) {
-          if (!snap.metadata.fromCache) {
-            hasServerData = true;
-            onData(fallbackData, false);
-          }
-          return;
-        }
-        hasServerData = true;
-        onData(mapAndSort(snap.docs), true);
-      },
-      (error) => {
-        if (disposed) return;
-        console.warn(`${collectionName} listener warning:`, error.message);
-        if (listenerAttempts < 5) {
-          listenerAttempts += 1;
-          const delayMs = Math.min(15000, 1800 * listenerAttempts);
-          retryTimer = window.setTimeout(() => {
-            void fetchFreshFromServer(2);
-            attachListener();
-          }, delayMs);
-        } else if (!hasServerData) {
-          onData(fallbackData, false);
-        }
-      }
-    );
-  };
-
-  const handleResume = () => {
-    if (disposed) return;
-    if (document.visibilityState === 'hidden') return;
-    if (Date.now() - lastFetchMs < 5000) return;
-    void fetchFreshFromServer(2);
-  };
-
-  void fetchFreshFromServer(4);
-  if (enableRealtime) {
-    listenerStartTimer = window.setTimeout(() => {
-      attachListener();
-    }, 300);
-  }
-  window.addEventListener('online', handleResume);
-  document.addEventListener('visibilitychange', handleResume);
-
-  return () => {
-    disposed = true;
-    activeUnsub?.();
-    if (retryTimer !== null) window.clearTimeout(retryTimer);
-    if (listenerStartTimer !== null) window.clearTimeout(listenerStartTimer);
-    window.removeEventListener('online', handleResume);
-    document.removeEventListener('visibilitychange', handleResume);
-  };
-}
-
-export function subscribeAromas(
-  onData: (aromas: Aroma[], fromDb: boolean) => void,
-  options?: { realtime?: boolean }
-): Unsubscribe {
-  return subscribeResilientCollection<Aroma>(
-    'aromas',
-    DEFAULT_AROMAS,
-    (docs) =>
-      docs
-        .map((d) => ({ id: d.id, ...(d.data() as Omit<Aroma, 'id'>) }))
-        .sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
-    onData,
-    { realtime: options?.realtime, timeoutMs: 20000 }
   );
 }
 
+/**
+ * Cached one-shot + local optimistic pub/sub for the 2,761-document aromas catalog.
+ * Eliminates persistent onSnapshot & visibilitychange refetches that burn Firestore read quota.
+ */
+export function subscribeAromas(
+  onData: (aromas: Aroma[], fromDb: boolean) => void,
+  options?: { forceNetwork?: boolean }
+): Unsubscribe {
+  let disposed = false;
+  let loaded = false;
+  const wrapped = (items: Aroma[], fromDb: boolean) => {
+    if (!disposed) onData(items, fromDb);
+  };
+  aromasListeners.add(wrapped);
+
+  const load = async (force: boolean) => {
+    const res = await loadAromasCached(force);
+    if (disposed) return;
+    if (res) {
+      loaded = true;
+      onData(res.items, res.fromDb);
+    } else if (!loaded) {
+      onData(DEFAULT_AROMAS, false);
+    }
+  };
+
+  const handleOnline = () => {
+    if (!disposed && !loaded) {
+      void load(false);
+    }
+  };
+
+  void load(Boolean(options?.forceNetwork));
+  window.addEventListener('online', handleOnline);
+
+  return () => {
+    disposed = true;
+    aromasListeners.delete(wrapped);
+    window.removeEventListener('online', handleOnline);
+  };
+}
+
+/**
+ * Single-listener Bottles subscription for Admin Panel (no duplicate REST or visibilitychange refetch).
+ */
 export function subscribeBottles(
   onData: (bottles: BottleModel[], fromDb: boolean) => void
 ): Unsubscribe {
-  return subscribeResilientCollection<BottleModel>(
-    'bottles',
-    DEFAULT_BOTTLES,
-    (docs) =>
-      docs
+  return onSnapshot(
+    collection(db, 'bottles'),
+    (snap) => {
+      if (snap.empty) {
+        if (!snap.metadata.fromCache) onData(DEFAULT_BOTTLES, false);
+        return;
+      }
+      const list = snap.docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<BottleModel, 'id'>) }))
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    onData
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      onData(list, true);
+    },
+    (error) => {
+      console.warn('Bottles listener fallback:', error.message);
+      void fetchFirestoreCollectionRest('bottles', 12000).then((res) => {
+        if (res.status === 'ok' && res.docs.length > 0) {
+          const list = res.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<BottleModel, 'id'>) }))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+          onData(list, true);
+        } else {
+          onData(DEFAULT_BOTTLES, false);
+        }
+      });
+    }
   );
 }
 
+/**
+ * Single-listener BodyCare subscription for Admin Panel (no duplicate REST or visibilitychange refetch).
+ */
 export function subscribeBodyCare(
   onData: (products: BodyCareProduct[], fromDb: boolean) => void
 ): Unsubscribe {
-  return subscribeResilientCollection<BodyCareProduct>(
-    'bodyCare',
-    DEFAULT_BODY_CARE,
-    (docs) =>
-      docs
+  return onSnapshot(
+    collection(db, 'bodyCare'),
+    (snap) => {
+      if (snap.empty) {
+        if (!snap.metadata.fromCache) onData(DEFAULT_BODY_CARE, false);
+        return;
+      }
+      const list = snap.docs
         .map((d) => ({ id: d.id, ...(d.data() as Omit<BodyCareProduct, 'id'>) }))
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    onData
+        .sort((a, b) => a.sortOrder - b.sortOrder);
+      onData(list, true);
+    },
+    (error) => {
+      console.warn('BodyCare listener fallback:', error.message);
+      void fetchFirestoreCollectionRest('bodyCare', 12000).then((res) => {
+        if (res.status === 'ok' && res.docs.length > 0) {
+          const list = res.docs
+            .map((d) => ({ id: d.id, ...(d.data() as Omit<BodyCareProduct, 'id'>) }))
+            .sort((a, b) => a.sortOrder - b.sortOrder);
+          onData(list, true);
+        } else {
+          onData(DEFAULT_BODY_CARE, false);
+        }
+      });
+    }
   );
 }
 
@@ -579,7 +810,7 @@ export function subscribeOrders(
   onData: (orders: Order[]) => void,
   onError?: (err: Error) => void
 ): Unsubscribe {
-  const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'));
+  const q = query(collection(db, 'orders'), orderBy('createdAt', 'desc'), limit(250));
   return onSnapshot(
     q,
     (snap) => {
@@ -812,6 +1043,14 @@ export async function seedDefaultCatalogToFirestore(): Promise<void> {
     });
 
     await batch.commit();
+    markAdminMediaDirty();
+    const seededAromas = DEFAULT_AROMAS.map((a) => ({
+      ...a,
+      id: sanitizeDocId(a.id),
+    })).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    writeStoredAromasCache(seededAromas, true);
+    broadcastAromas(seededAromas, true);
+    void notifyServerCatalogInvalidated('all');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'storeConfig/main');
   }
@@ -822,26 +1061,36 @@ export async function saveStoreConfig(config: StoreConfig): Promise<void> {
   if (cleanPhone.length < 8) {
     throw new Error('El número de WhatsApp debe tener al menos 8 dígitos.');
   }
+  const normalizedConfig: StoreConfig = {
+    whatsappNumber: cleanPhone,
+    heroTitle: config.heroTitle.trim().slice(0, 100) || 'Perfume Concentrado',
+    heroSubtitle: config.heroSubtitle.trim().slice(0, 120) || 'Alta Concentración',
+    heroImage: config.heroImage.trim().slice(0, 200000),
+    ratingText: config.ratingText.trim().slice(0, 60),
+    freeShippingThreshold: Math.max(0, Number(config.freeShippingThreshold) || 0),
+    shippingCost: Math.max(0, Number(config.shippingCost) || 0),
+    feromonasRate: Math.max(0, Math.min(1, Number(config.feromonasRate) || 0)),
+    announcements: config.announcements
+      .map((a) => a.trim().slice(0, 160))
+      .filter(Boolean)
+      .slice(0, 10),
+    concPrices: config.concPrices,
+    packages: config.packages,
+    legalNotice: config.legalNotice.trim().slice(0, 1200),
+    availabilityNotice: config.availabilityNotice.trim().slice(0, 800),
+  };
   try {
     await setDoc(doc(db, 'storeConfig', 'main'), {
-      whatsappNumber: cleanPhone,
-      heroTitle: config.heroTitle.trim().slice(0, 100) || 'Perfume Concentrado',
-      heroSubtitle: config.heroSubtitle.trim().slice(0, 120) || 'Alta Concentración',
-      heroImage: config.heroImage.trim().slice(0, 200000),
-      ratingText: config.ratingText.trim().slice(0, 60),
-      freeShippingThreshold: Math.max(0, Number(config.freeShippingThreshold) || 0),
-      shippingCost: Math.max(0, Number(config.shippingCost) || 0),
-      feromonasRate: Math.max(0, Math.min(1, Number(config.feromonasRate) || 0)),
-      announcements: config.announcements
-        .map((a) => a.trim().slice(0, 160))
-        .filter(Boolean)
-        .slice(0, 10),
-      concPrices: config.concPrices,
-      packages: config.packages,
-      legalNotice: config.legalNotice.trim().slice(0, 1200),
-      availabilityNotice: config.availabilityNotice.trim().slice(0, 800),
+      ...normalizedConfig,
       updatedAt: serverTimestamp(),
     });
+    patchStoredMediaCache((prev) => ({
+      ...prev,
+      config: normalizedConfig,
+      configExists: true,
+    }));
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'storeConfig/main');
   }
@@ -852,16 +1101,32 @@ export async function saveAroma(
   existingId?: string
 ): Promise<void> {
   const docId = sanitizeDocId(existingId || aroma.codigo);
+  const savedItem: Aroma = {
+    id: docId,
+    codigo: aroma.codigo.trim().toUpperCase().slice(0, 40),
+    nombre: aroma.nombre.trim().slice(0, 160),
+    brand: aroma.brand.trim().slice(0, 100),
+    familia: aroma.familia.trim().slice(0, 80),
+    caracter_energetico: (aroma.caracter_energetico || '').trim().slice(0, 240),
+    available: Boolean(aroma.available),
+  };
   try {
     await setDoc(doc(db, 'aromas', docId), {
-      codigo: aroma.codigo.trim().toUpperCase().slice(0, 40),
-      nombre: aroma.nombre.trim().slice(0, 160),
-      brand: aroma.brand.trim().slice(0, 100),
-      familia: aroma.familia.trim().slice(0, 80),
-      caracter_energetico: (aroma.caracter_energetico || '').trim().slice(0, 240),
-      available: Boolean(aroma.available),
+      codigo: savedItem.codigo,
+      nombre: savedItem.nombre,
+      brand: savedItem.brand,
+      familia: savedItem.familia,
+      caracter_energetico: savedItem.caracter_energetico,
+      available: savedItem.available,
       updatedAt: serverTimestamp(),
     });
+    const base = aromasMemoryCache?.items || readStoredAromasCache()?.items || [];
+    const next = [...base.filter((item) => item.id !== docId), savedItem].sort((a, b) =>
+      a.nombre.localeCompare(b.nombre, 'es')
+    );
+    writeStoredAromasCache(next, true);
+    broadcastAromas(next, true);
+    void notifyServerCatalogInvalidated('aromas');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `aromas/${docId}`);
   }
@@ -873,25 +1138,46 @@ export async function batchImportAromas(
   try {
     const chunkSize = 400;
     let total = 0;
+    const upsertedMap = new Map<string, Aroma>();
     for (let i = 0; i < aromas.length; i += chunkSize) {
       const chunk = aromas.slice(i, i + chunkSize);
       const batch = writeBatch(db);
       const ts = serverTimestamp();
       chunk.forEach((a) => {
         const id = sanitizeDocId(a.codigo);
-        batch.set(doc(db, 'aromas', id), {
+        const normalized: Aroma = {
+          id,
           codigo: a.codigo.trim().toUpperCase().slice(0, 40),
           nombre: a.nombre.trim().slice(0, 160),
           brand: a.brand.trim().slice(0, 100),
           familia: a.familia.trim().slice(0, 80),
           caracter_energetico: (a.caracter_energetico || '').trim().slice(0, 240),
           available: Boolean(a.available),
+        };
+        batch.set(doc(db, 'aromas', id), {
+          codigo: normalized.codigo,
+          nombre: normalized.nombre,
+          brand: normalized.brand,
+          familia: normalized.familia,
+          caracter_energetico: normalized.caracter_energetico,
+          available: normalized.available,
           updatedAt: ts,
         });
+        upsertedMap.set(id, normalized);
         total += 1;
       });
       await batch.commit();
     }
+    const base = aromasMemoryCache?.items || readStoredAromasCache()?.items || [];
+    const merged = new Map<string, Aroma>();
+    base.forEach((item) => merged.set(item.id, item));
+    upsertedMap.forEach((item, id) => merged.set(id, item));
+    const next = Array.from(merged.values()).sort((a, b) =>
+      a.nombre.localeCompare(b.nombre, 'es')
+    );
+    writeStoredAromasCache(next, true);
+    broadcastAromas(next, true);
+    void notifyServerCatalogInvalidated('aromas');
     return total;
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'aromas');
@@ -901,6 +1187,13 @@ export async function batchImportAromas(
 export async function deleteAroma(id: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'aromas', id));
+    const base = aromasMemoryCache?.items || readStoredAromasCache()?.items || [];
+    const next = base.filter((item) => item.id !== id);
+    if (next.length > 0) {
+      writeStoredAromasCache(next, true);
+      broadcastAromas(next, true);
+    }
+    void notifyServerCatalogInvalidated('aromas');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `aromas/${id}`);
   }
@@ -908,16 +1201,34 @@ export async function deleteAroma(id: string): Promise<void> {
 
 export async function saveBottleModel(bottle: BottleModel): Promise<void> {
   const docId = sanitizeDocId(bottle.id || `${bottle.size}_${Date.now()}`);
+  const normalizedBottle: BottleModel = {
+    id: docId,
+    size: bottle.size,
+    name: bottle.name.trim().slice(0, 100),
+    extra: Math.max(0, Number(bottle.extra) || 0),
+    image: bottle.image.trim().slice(0, 200000),
+    active: Boolean(bottle.active),
+    sortOrder: Math.max(0, Math.min(1000, Number(bottle.sortOrder) || 0)),
+  };
   try {
     await setDoc(doc(db, 'bottles', docId), {
-      size: bottle.size,
-      name: bottle.name.trim().slice(0, 100),
-      extra: Math.max(0, Number(bottle.extra) || 0),
-      image: bottle.image.trim().slice(0, 200000),
-      active: Boolean(bottle.active),
-      sortOrder: Math.max(0, Math.min(1000, Number(bottle.sortOrder) || 0)),
+      size: normalizedBottle.size,
+      name: normalizedBottle.name,
+      extra: normalizedBottle.extra,
+      image: normalizedBottle.image,
+      active: normalizedBottle.active,
+      sortOrder: normalizedBottle.sortOrder,
       updatedAt: serverTimestamp(),
     });
+    patchStoredMediaCache((prev) => ({
+      ...prev,
+      bottles: [...prev.bottles.filter((b) => b.id !== docId), normalizedBottle].sort(
+        (a, b) => a.sortOrder - b.sortOrder
+      ),
+      bottlesFromDb: true,
+    }));
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `bottles/${docId}`);
   }
@@ -926,6 +1237,12 @@ export async function saveBottleModel(bottle: BottleModel): Promise<void> {
 export async function deleteBottleModel(id: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'bottles', id));
+    patchStoredMediaCache((prev) => ({
+      ...prev,
+      bottles: prev.bottles.filter((b) => b.id !== id),
+    }));
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `bottles/${id}`);
   }
@@ -933,16 +1250,34 @@ export async function deleteBottleModel(id: string): Promise<void> {
 
 export async function saveBodyCareProduct(product: BodyCareProduct): Promise<void> {
   const docId = sanitizeDocId(product.id || `bc_${Date.now()}`);
+  const normalizedProduct: BodyCareProduct = {
+    id: docId,
+    name: product.name.trim().slice(0, 120),
+    description: (product.description || '').trim().slice(0, 240),
+    price: Math.max(0, Number(product.price) || 0),
+    image: product.image.trim().slice(0, 200000),
+    active: Boolean(product.active),
+    sortOrder: Math.max(0, Math.min(1000, Number(product.sortOrder) || 0)),
+  };
   try {
     await setDoc(doc(db, 'bodyCare', docId), {
-      name: product.name.trim().slice(0, 120),
-      description: (product.description || '').trim().slice(0, 240),
-      price: Math.max(0, Number(product.price) || 0),
-      image: product.image.trim().slice(0, 200000),
-      active: Boolean(product.active),
-      sortOrder: Math.max(0, Math.min(1000, Number(product.sortOrder) || 0)),
+      name: normalizedProduct.name,
+      description: normalizedProduct.description,
+      price: normalizedProduct.price,
+      image: normalizedProduct.image,
+      active: normalizedProduct.active,
+      sortOrder: normalizedProduct.sortOrder,
       updatedAt: serverTimestamp(),
     });
+    patchStoredMediaCache((prev) => ({
+      ...prev,
+      bodyCare: [...prev.bodyCare.filter((p) => p.id !== docId), normalizedProduct].sort(
+        (a, b) => a.sortOrder - b.sortOrder
+      ),
+      bodyCareFromDb: true,
+    }));
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, `bodyCare/${docId}`);
   }
@@ -951,6 +1286,12 @@ export async function saveBodyCareProduct(product: BodyCareProduct): Promise<voi
 export async function deleteBodyCareProduct(id: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'bodyCare', id));
+    patchStoredMediaCache((prev) => ({
+      ...prev,
+      bodyCare: prev.bodyCare.filter((p) => p.id !== id),
+    }));
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `bodyCare/${id}`);
   }
@@ -1234,6 +1575,8 @@ export async function moderateReview(
       verifiedPurchase: Boolean(verifiedPurchase),
       updatedAt: serverTimestamp(),
     });
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `reviews/${reviewId}`);
   }
@@ -1242,6 +1585,8 @@ export async function moderateReview(
 export async function deleteReview(reviewId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'reviews', reviewId));
+    markAdminMediaDirty();
+    void notifyServerCatalogInvalidated('media');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `reviews/${reviewId}`);
   }
