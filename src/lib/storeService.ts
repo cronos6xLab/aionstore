@@ -43,6 +43,7 @@ import type {
   StoreConfig,
 } from '../types';
 import firebaseConfig from '../../firebase-applet-config.json';
+import { trackClientOperation } from './clientTelemetry';
 import { clearAromaSearchCache } from './aromaSearchCache';
 import { auth, db, handleFirestoreError, OperationType } from './firebase';
 import { generateOrderFolio, sanitizeDocId } from './pricing';
@@ -631,6 +632,7 @@ export function loadStorefrontMedia(
       loaded = true;
       if (!disposed) onData(stored.bundle);
       if (stored.isFresh && !adminBypass) {
+        trackClientOperation({ readsSavedByCache: 30 });
         return;
       }
     }
@@ -678,6 +680,14 @@ export function loadStorefrontMedia(
     const direct = await fetchDirectMediaBundleFromFirestore(stored?.bundle || null);
     if (disposed) return;
     if (direct) {
+      const estDirectReads = Math.max(
+        10,
+        2 + direct.bottles.length + direct.bodyCare.length + direct.reviews.length
+      );
+      trackClientOperation({
+        readsFromMedia: estDirectReads,
+        estFirestoreReads: estDirectReads,
+      });
       writeStoredMediaCache(direct);
       loaded = true;
       onData(direct);
@@ -878,6 +888,10 @@ export async function lookupPromoCode(
   const docId = sanitizeDocId(cleanCode);
   try {
     const snap = await getDoc(doc(db, 'promoCodes', docId));
+    trackClientOperation({
+      readsFromOrdersAndCoupons: 1,
+      estFirestoreReads: 1,
+    });
     if (snap.exists()) {
       const data = snap.data() as Omit<PromoCode, 'id'>;
       return { id: snap.id, ...data };
@@ -1051,6 +1065,12 @@ export async function createCustomerOrder(params: {
         console.warn('Customer portal order projection skipped:', portalErr);
       }
     }
+
+    const writesCount = 1 + (cleanChannelId ? 1 : 0) + (validCustomerCode ? 1 : 0);
+    trackClientOperation({
+      ordersCreated: 1,
+      estFirestoreWrites: writesCount,
+    });
 
     return { id: orderId, folio, customerAccessCode: validCustomerCode };
   } catch (error) {
@@ -1654,6 +1674,10 @@ export async function submitCustomerReview(input: ReviewInput): Promise<string> 
 
   try {
     await setDoc(doc(db, 'reviews', reviewId), payload);
+    trackClientOperation({
+      reviewsSubmitted: 1,
+      estFirestoreWrites: 1,
+    });
     return reviewId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);

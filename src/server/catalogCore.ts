@@ -14,6 +14,10 @@ import type {
 } from '../types.ts';
 import { checkRateLimit } from './rateLimit.ts';
 import { verifyFirebaseAdminToken } from './telegramCore.ts';
+import {
+  recordServerTelemetry,
+  type CatalogCacheDiagnosticsInput,
+} from './telemetryCore.ts';
 
 interface FirestoreRestValue {
   stringValue?: string;
@@ -99,6 +103,22 @@ let aromasInflight: Promise<AromasIndexCache> | null = null;
 
 let mediaCache: { payload: MediaCatalogPayload; expiresAt: number } | null = null;
 let mediaInflight: Promise<MediaCatalogPayload> | null = null;
+
+export function getCatalogCacheDiagnostics(): CatalogCacheDiagnosticsInput {
+  const now = Date.now();
+  const aromasWarm = Boolean(aromasCache && aromasCache.expiresAt > now);
+  const mediaWarm = Boolean(mediaCache && mediaCache.expiresAt > now);
+  return {
+    aromasWarm,
+    aromasCount: aromasCache?.index.items.length ?? 0,
+    aromasFromSnapshot: aromasCache?.index.fromSnapshot ?? false,
+    aromasCachedAt: aromasCache?.index.cachedAt ?? null,
+    aromasExpiresAt: aromasCache?.expiresAt ?? null,
+    mediaWarm,
+    mediaCachedAt: mediaCache?.payload.cachedAt ?? null,
+    mediaExpiresAt: mediaCache?.expiresAt ?? null,
+  };
+}
 
 function foldText(raw: string): string {
   return raw
@@ -393,6 +413,26 @@ async function loadFreshAromasIndex(): Promise<AromasIndexCache> {
       index,
       expiresAt: Date.now() + AROMAS_MEMORY_TTL_MS,
     };
+    const estSnapshotReads = Math.max(
+      4,
+      1 + Math.ceil((snapshotItems.length * 155) / 4096)
+    );
+    const savedBySnapshot = Math.max(0, snapshotItems.length - estSnapshotReads);
+    recordServerTelemetry(
+      {
+        readsFromAromas: estSnapshotReads,
+        estFirestoreReads: estSnapshotReads,
+        readsSavedByCache: savedBySnapshot,
+      },
+      {
+        process: 'Recarga de aromas (paquete compacto)',
+        source: 'firestore',
+        reads: estSnapshotReads,
+        writes: 0,
+        savedReads: savedBySnapshot,
+        detail: `${snapshotItems.length.toLocaleString('es-MX')} aromas cargados desde snapshot compacto (en lugar de ${snapshotItems.length.toLocaleString('es-MX')} docs)`,
+      }
+    );
     return index;
   }
 
@@ -424,6 +464,20 @@ async function loadFreshAromasIndex(): Promise<AromasIndexCache> {
     index,
     expiresAt: Date.now() + AROMAS_MEMORY_TTL_MS,
   };
+  recordServerTelemetry(
+    {
+      readsFromAromas: items.length,
+      estFirestoreReads: items.length,
+    },
+    {
+      process: 'Recarga de aromas (colección completa)',
+      source: 'firestore',
+      reads: items.length,
+      writes: 0,
+      savedReads: 0,
+      detail: `${items.length.toLocaleString('es-MX')} documentos leídos (genera el paquete compacto para reducirlo a ~98)`,
+    }
+  );
   return index;
 }
 
@@ -555,6 +609,29 @@ async function loadFreshMedia(): Promise<MediaCatalogPayload> {
     cachedAt: Date.now(),
   };
 
+  const estMediaReads = Math.max(
+    4,
+    (cfgRes.status === 'ok' ? 1 : 0) +
+      Math.max(1, bottleDocs.length) +
+      Math.max(1, bodyCareDocs.length) +
+      Math.max(1, reviewDocs?.length || 0) +
+      (aromasMetaRes.status === 'ok' ? 1 : 0)
+  );
+  recordServerTelemetry(
+    {
+      readsFromMedia: estMediaReads,
+      estFirestoreReads: estMediaReads,
+    },
+    {
+      process: 'Recarga de imágenes y configuración',
+      source: 'firestore',
+      reads: estMediaReads,
+      writes: 0,
+      savedReads: 0,
+      detail: `Config + ${bottles.length} frascos + ${bodyCare.length} corporal + ${reviews.length} reseñas`,
+    }
+  );
+
   // Only cache when verified database config, bottles, and bodyCare are all present
   if (configExists && bottlesFromDb && bodyCareFromDb) {
     mediaCache = {
@@ -579,8 +656,29 @@ export async function handleGetCatalogAromas(
   }
 
   try {
+    const wasWarm = Boolean(aromasCache && aromasCache.expiresAt > Date.now());
     const index = await getOrLoadAromasIndex();
     const mode = (params?.mode || 'full').trim().toLowerCase();
+
+    const savedOnHit = wasWarm ? Math.max(25, index.fromSnapshot ? 98 : index.items.length) : 0;
+    recordServerTelemetry(
+      {
+        apiCatalogAromasCalls: 1,
+        ...(savedOnHit > 0 ? { readsSavedByCache: savedOnHit } : {}),
+      },
+      wasWarm
+        ? {
+            process: mode === 'search' ? 'Consulta de aromas (caché servidor)' : 'Catálogo aromas (caché servidor)',
+            source: 'cache',
+            reads: 0,
+            writes: 0,
+            savedReads: savedOnHit,
+            detail: params?.q
+              ? `Búsqueda "${String(params.q).slice(0, 28)}" servida en memoria`
+              : `Filtro ${params?.familia || 'Todos'} · pág. ${params?.page || '1'}`,
+          }
+        : undefined
+    );
 
     // Full catalog mode (used by Admin Panel management table)
     if (mode === 'full') {
@@ -692,6 +790,27 @@ export async function handleGetCatalogMedia(
 
   const now = Date.now();
   if (mediaCache && mediaCache.expiresAt > now) {
+    const savedMediaReads = Math.max(
+      12,
+      2 +
+        mediaCache.payload.bottles.length +
+        mediaCache.payload.bodyCare.length +
+        mediaCache.payload.reviews.length
+    );
+    recordServerTelemetry(
+      {
+        apiCatalogMediaCalls: 1,
+        readsSavedByCache: savedMediaReads,
+      },
+      {
+        process: 'Catálogo multimedia (caché servidor)',
+        source: 'cache',
+        reads: 0,
+        writes: 0,
+        savedReads: savedMediaReads,
+        detail: 'Imágenes y configuración servidas desde RAM (0 lecturas Firestore)',
+      }
+    );
     return {
       status: 200,
       body: mediaCache.payload as unknown as Record<string, unknown>,
@@ -706,6 +825,7 @@ export async function handleGetCatalogMedia(
       });
     }
     const payload = await mediaInflight;
+    recordServerTelemetry({ apiCatalogMediaCalls: 1 });
     return {
       status: 200,
       body: payload as unknown as Record<string, unknown>,

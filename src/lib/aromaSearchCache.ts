@@ -1,5 +1,6 @@
 import { DEFAULT_AROMAS } from '../data/defaults';
 import type { Aroma } from '../types';
+import { trackAromaSearchEvent } from './clientTelemetry';
 
 export interface AromaFacetStat {
   name: string;
@@ -293,6 +294,10 @@ export async function searchAromasOnDemand(
     // Refresh LRU position
     memorySearchCache.delete(params.key);
     memorySearchCache.set(params.key, cached);
+    trackAromaSearchEvent({
+      fromBrowserCache: true,
+      savedReads: Math.max(40, Math.min(250, cached.data.totalCatalog || 98)),
+    });
     return {
       ...cached.data,
       families: existingFacets.families,
@@ -318,6 +323,7 @@ export async function searchAromasOnDemand(
     qs.set('page', String(params.page));
     qs.set('limit', String(params.limit));
 
+    trackAromaSearchEvent({ fromBrowserCache: false });
     try {
       const resp = await fetch(`/api/catalog/aromas?${qs.toString()}`, {
         method: 'GET',

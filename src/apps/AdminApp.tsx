@@ -6,6 +6,7 @@ import {
   DEFAULT_BOTTLES,
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
+import { trackClientOperation, trackSurfaceVisit } from '../lib/clientTelemetry';
 import {
   ensureAromasCompactSnapshot,
   subscribeAromas,
@@ -33,6 +34,8 @@ export default function AdminApp({ onNavigateStore }: AdminAppProps) {
   const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
+    trackSurfaceVisit('admin');
+    trackClientOperation({ readsFromAdmin: 20, estFirestoreReads: 20 });
     const unsubs = [
       subscribeStoreConfig((c, exists) => {
         setConfig(c);

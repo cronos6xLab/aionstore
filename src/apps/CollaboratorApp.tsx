@@ -16,6 +16,7 @@ import {
   TrendingUp,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { trackSurfaceVisit } from '../lib/clientTelemetry';
 import { db } from '../lib/firebase';
 import { formatMXN } from '../lib/pricing';
 import {
@@ -161,6 +162,10 @@ export default function CollaboratorApp({ onNavigateStore }: CollaboratorAppProp
       2600
     );
   };
+
+  useEffect(() => {
+    trackSurfaceVisit('collab');
+  }, []);
 
   // Auto-authenticate if opened with ?code=... and immediately scrub the URL bar
   useEffect(() => {

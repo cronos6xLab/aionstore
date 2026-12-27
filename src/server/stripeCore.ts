@@ -28,6 +28,7 @@ import type {
 import { deriveCollaboratorChannelId } from './collaboratorCore.ts';
 import { syncStripePaymentToFirestore } from './firestoreAdminSync.ts';
 import { checkRateLimit } from './rateLimit.ts';
+import { recordServerTelemetry } from './telemetryCore.ts';
 import {
   sendTelegramOrderCreatedNotification,
   sendTelegramPaymentStatusNotification,
@@ -585,6 +586,24 @@ export async function handleCreateCheckoutSession(
         };
       }
     }
+
+    const checkoutReads =
+      1 + catalog.bottles.length + catalog.bodyCare.length + (rawCoupon ? 1 : 0);
+    recordServerTelemetry(
+      {
+        apiCheckoutCalls: 1,
+        readsFromOrdersAndCoupons: checkoutReads,
+        estFirestoreReads: checkoutReads,
+      },
+      {
+        process: 'Validación de checkout Stripe',
+        source: 'firestore',
+        reads: checkoutReads,
+        writes: 0,
+        savedReads: 0,
+        detail: `${verifiedItems.length} artículo(s) verificados en servidor${rawCoupon ? ' + cupón' : ''}`,
+      }
+    );
 
     const totals = calculateCartTotals(verifiedItems, matchedCoupon, catalog.config);
     if (totals.total < 10) {

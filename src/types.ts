@@ -297,5 +297,84 @@ export interface CustomerPortalOrder {
   updatedAt?: { seconds: number; nanoseconds: number } | Date | null;
 }
 
+export interface SiteTelemetryDay {
+  dateKey: string;
+  visits: number;
+  uniqueVisitors: number;
+  pageViewsInicio: number;
+  pageViewsPerfumes: number;
+  pageViewsBodyCare: number;
+  pageViewsReviews: number;
+  pageViewsCollab: number;
+  pageViewsAdmin: number;
+  aromaSearches: number;
+  aromaCacheHits: number;
+  apiCatalogMediaCalls: number;
+  apiCatalogAromasCalls: number;
+  apiCollabLoginCalls: number;
+  apiCheckoutCalls: number;
+  ordersCreated: number;
+  reviewsSubmitted: number;
+  rateLimitBlocks: number;
+  estFirestoreReads: number;
+  estFirestoreWrites: number;
+  readsFromMedia: number;
+  readsFromAromas: number;
+  readsFromAdmin: number;
+  readsFromCollab: number;
+  readsFromOrdersAndCoupons: number;
+  readsSavedByCache: number;
+  updatedAt?: string | null;
+}
+
+export interface TelemetryLiveEvent {
+  id: string;
+  timestamp: string;
+  process: string;
+  source: 'cache' | 'firestore' | 'blocked' | 'client';
+  reads: number;
+  writes: number;
+  savedReads: number;
+  detail: string;
+}
+
+export interface CatalogSnapshotHealth {
+  exists: boolean;
+  chunkCount: number;
+  totalCount: number;
+  availableCount: number;
+  version: number | null;
+  updatedAt: string | null;
+}
+
+export interface ServerCacheDiagnostics {
+  aromasWarm: boolean;
+  aromasCount: number;
+  aromasFromSnapshot: boolean;
+  aromasCachedAt: number | null;
+  aromasExpiresAt: number | null;
+  mediaWarm: boolean;
+  mediaCachedAt: number | null;
+  mediaExpiresAt: number | null;
+  rateLimitActiveBuckets: number;
+  rateLimitBlockedSinceBoot: number;
+  serverStartedAt: number;
+}
+
+export interface AdminTelemetryPayload {
+  projectId: string;
+  databaseId: string;
+  todayDateKey: string;
+  quotaResetAtIso: string;
+  quotaResetInSeconds: number;
+  dailyReadQuota: number;
+  dailyWriteQuota: number;
+  days: SiteTelemetryDay[];
+  snapshotHealth: CatalogSnapshotHealth;
+  serverDiagnostics: ServerCacheDiagnostics;
+  liveEvents: TelemetryLiveEvent[];
+  warning?: string;
+}
+
 
 

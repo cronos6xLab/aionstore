@@ -748,6 +748,69 @@
         }
       },
       "required": ["kind", "version", "updatedAt"]
+    },
+    "SiteTelemetryDay": {
+      "title": "SiteTelemetryDay",
+      "description": "Daily aggregated traffic, process counts, and estimated Firestore read/write usage keyed by Pacific date (YYYY-MM-DD). Zero PII; admin-only reads.",
+      "type": "object",
+      "properties": {
+        "dateKey": { "type": "string" },
+        "visits": { "type": "integer" },
+        "uniqueVisitors": { "type": "integer" },
+        "pageViewsInicio": { "type": "integer" },
+        "pageViewsPerfumes": { "type": "integer" },
+        "pageViewsBodyCare": { "type": "integer" },
+        "pageViewsReviews": { "type": "integer" },
+        "pageViewsCollab": { "type": "integer" },
+        "pageViewsAdmin": { "type": "integer" },
+        "aromaSearches": { "type": "integer" },
+        "aromaCacheHits": { "type": "integer" },
+        "apiCatalogMediaCalls": { "type": "integer" },
+        "apiCatalogAromasCalls": { "type": "integer" },
+        "apiCollabLoginCalls": { "type": "integer" },
+        "apiCheckoutCalls": { "type": "integer" },
+        "ordersCreated": { "type": "integer" },
+        "reviewsSubmitted": { "type": "integer" },
+        "rateLimitBlocks": { "type": "integer" },
+        "estFirestoreReads": { "type": "integer" },
+        "estFirestoreWrites": { "type": "integer" },
+        "readsFromMedia": { "type": "integer" },
+        "readsFromAromas": { "type": "integer" },
+        "readsFromAdmin": { "type": "integer" },
+        "readsFromCollab": { "type": "integer" },
+        "readsFromOrdersAndCoupons": { "type": "integer" },
+        "readsSavedByCache": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "dateKey",
+        "visits",
+        "uniqueVisitors",
+        "pageViewsInicio",
+        "pageViewsPerfumes",
+        "pageViewsBodyCare",
+        "pageViewsReviews",
+        "pageViewsCollab",
+        "pageViewsAdmin",
+        "aromaSearches",
+        "aromaCacheHits",
+        "apiCatalogMediaCalls",
+        "apiCatalogAromasCalls",
+        "apiCollabLoginCalls",
+        "apiCheckoutCalls",
+        "ordersCreated",
+        "reviewsSubmitted",
+        "rateLimitBlocks",
+        "estFirestoreReads",
+        "estFirestoreWrites",
+        "readsFromMedia",
+        "readsFromAromas",
+        "readsFromAdmin",
+        "readsFromCollab",
+        "readsFromOrdersAndCoupons",
+        "readsSavedByCache",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -806,6 +869,10 @@
     "/catalogSnapshots/{snapshotId}": {
       "schema": { "$ref": "#/entities/CatalogSnapshot" },
       "description": "Compact chunked catalog snapshots (aromas_meta and aromas_0..N); public exact-ID get only, admin-only write/delete."
+    },
+    "/siteTelemetry/{dateKey}": {
+      "schema": { "$ref": "#/entities/SiteTelemetryDay" },
+      "description": "Daily aggregated traffic and Firebase usage telemetry keyed by Pacific date (YYYY-MM-DD); admin-only reads, bounded monotonic counter increments."
     }
   }
 }

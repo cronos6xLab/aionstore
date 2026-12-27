@@ -4,6 +4,7 @@ import { sanitizeDocId } from '../lib/pricing.ts';
 import type { Collaborator, PromoCode } from '../types.ts';
 import { checkRateLimit } from './rateLimit.ts';
 import { verifyFirebaseAdminToken } from './telegramCore.ts';
+import { recordServerTelemetry } from './telemetryCore.ts';
 
 export interface CollaboratorApiResult {
   status: number;
@@ -190,6 +191,23 @@ export async function handleCollaboratorLogin(
       };
     }
   }
+
+  const collabReads = collaborator.promoCode ? 2 : 1;
+  recordServerTelemetry(
+    {
+      apiCollabLoginCalls: 1,
+      readsFromCollab: collabReads,
+      estFirestoreReads: collabReads,
+    },
+    {
+      process: 'Acceso colaborador (/aioncolab)',
+      source: 'firestore',
+      reads: collabReads,
+      writes: 0,
+      savedReads: 0,
+      detail: 'Validación de código de colaborador y cupón asociado',
+    }
+  );
 
   return {
     status: 200,

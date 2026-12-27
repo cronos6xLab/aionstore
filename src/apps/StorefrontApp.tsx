@@ -16,6 +16,10 @@ import {
   DEFAULT_STORE_CONFIG,
 } from '../data/defaults';
 import { getCommunitySeedReviews } from '../data/reviews';
+import {
+  trackStorefrontTabView,
+  trackSurfaceVisit,
+} from '../lib/clientTelemetry';
 import { buildWhatsAppSupportUrl, getTotalCartUnits } from '../lib/pricing';
 import {
   getSavedCustomerAccessCode,
@@ -97,6 +101,14 @@ export default function StorefrontApp() {
   );
   const [myOrdersOpen, setMyOrdersOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+
+  useEffect(() => {
+    trackSurfaceVisit('storefront');
+  }, []);
+
+  useEffect(() => {
+    trackStorefrontTabView(tab);
+  }, [tab]);
 
   useEffect(() => {
     const unsubMedia = loadStorefrontMedia((bundle) => {

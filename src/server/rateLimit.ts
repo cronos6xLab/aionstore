@@ -4,6 +4,25 @@ interface Bucket {
 
 const MAX_TRACKED_KEYS = 2000;
 const buckets = new Map<string, Bucket>();
+let totalBlockedSinceBoot = 0;
+const serverStartedAt = Date.now();
+let blockListener: ((scope: string) => void) | null = null;
+
+export function setRateLimitBlockListener(listener: ((scope: string) => void) | null): void {
+  blockListener = listener;
+}
+
+export function getRateLimitStats(): {
+  activeBuckets: number;
+  blockedSinceBoot: number;
+  serverStartedAt: number;
+} {
+  return {
+    activeBuckets: buckets.size,
+    blockedSinceBoot: totalBlockedSinceBoot,
+    serverStartedAt,
+  };
+}
 
 function getFirstHeader(
   headers: Record<string, string | string[] | undefined>,
@@ -74,6 +93,14 @@ export function checkRateLimit(
     const oldest = recent[0] ?? now;
     const retryAfterSec = Math.max(1, Math.ceil((oldest + windowMs - now) / 1000));
     buckets.set(key, { timestamps: recent });
+    totalBlockedSinceBoot += 1;
+    if (blockListener) {
+      try {
+        blockListener(scope);
+      } catch {
+        // Never break request handling because of telemetry
+      }
+    }
     return { allowed: false, retryAfterSec };
   }
 

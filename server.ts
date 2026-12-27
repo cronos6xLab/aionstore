@@ -4,10 +4,15 @@ import fs from 'fs';
 import http from 'http';
 import path from 'path';
 import {
+  getCatalogCacheDiagnostics,
   handleGetCatalogAromas,
   handleGetCatalogMedia,
   handleInvalidateCatalogCache,
 } from './src/server/catalogCore.ts';
+import {
+  handleAdminGetTelemetry,
+  handleTrackTelemetry,
+} from './src/server/telemetryCore.ts';
 import {
   handleAdminGetCollaboratorChannels,
   handleCollaboratorLogin,
@@ -133,6 +138,44 @@ app.get('/api/admin/secrets-check', async (req: Request, res: Response) => {
   const result = await handleAdminSecretsCheck(req.headers);
   res.status(result.status).json(result.body);
 });
+
+// Admin traffic & Firebase usage telemetry (Firebase Admin Bearer token required)
+app.get('/api/admin/telemetry', async (req: Request, res: Response) => {
+  const rawDays = req.query.days;
+  const daysParam =
+    typeof rawDays === 'string'
+      ? rawDays
+      : Array.isArray(rawDays) && typeof rawDays[0] === 'string'
+      ? rawDays[0]
+      : undefined;
+  const result = await handleAdminGetTelemetry(
+    req.headers,
+    daysParam,
+    getCatalogCacheDiagnostics()
+  );
+  res.status(result.status).json(result.body);
+});
+
+// Public batched telemetry beacon (strictly rate-limited, zero PII)
+app.post(
+  '/api/telemetry/track',
+  express.text({ type: 'text/plain', limit: '8kb' }),
+  async (req: Request, res: Response) => {
+    let parsedBody: Record<string, unknown> | undefined;
+    if (typeof req.body === 'string') {
+      try {
+        const obj = JSON.parse(req.body);
+        if (obj && typeof obj === 'object') parsedBody = obj as Record<string, unknown>;
+      } catch {
+        parsedBody = undefined;
+      }
+    } else if (req.body && typeof req.body === 'object') {
+      parsedBody = req.body as Record<string, unknown>;
+    }
+    const result = await handleTrackTelemetry(parsedBody, req.headers, req.socket.remoteAddress);
+    res.status(result.status).json(result.body);
+  }
+);
 
 // Public CDN-cached storefront catalog endpoints (protects Firestore read quota)
 app.get('/api/catalog/aromas', async (req: Request, res: Response) => {

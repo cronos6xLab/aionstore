@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
 import {
+  Activity,
   ArrowLeft,
   Database,
   Droplets,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { DEFAULT_PROMO_CODES } from '../../data/defaults';
+import { trackClientOperation } from '../../lib/clientTelemetry';
 import { auth, googleProvider } from '../../lib/firebase';
 import {
   checkIsAdminUser,
@@ -46,6 +48,7 @@ import { OrdersModule } from './OrdersModule';
 import { PricingBottlesModule } from './PricingBottlesModule';
 import { ReviewsModule } from './ReviewsModule';
 import { StoreSettingsModule } from './StoreSettingsModule';
+import { TelemetryModule } from './TelemetryModule';
 
 interface AdminDashboardProps {
   config: StoreConfig;
@@ -60,6 +63,7 @@ interface AdminDashboardProps {
 type AdminSection =
   | 'orders'
   | 'history'
+  | 'telemetry'
   | 'collaborators'
   | 'reviews'
   | 'aromas'
@@ -75,6 +79,7 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'orders', label: 'Pedidos y métricas', breadcrumb: 'Panel / Pedidos', icon: LayoutDashboard },
   { id: 'history', label: 'Historial de pedidos', breadcrumb: 'Panel / Historial de Pedidos', icon: History },
+  { id: 'telemetry', label: 'Tráfico y Firebase', breadcrumb: 'Panel / Tráfico y Consumo Firebase', icon: Activity },
   { id: 'collaborators', label: 'Colaboradores', breadcrumb: 'Panel / Colaboradores (/aioncolab)', icon: Users },
   { id: 'reviews', label: 'Reseñas', breadcrumb: 'Panel / Moderación de Reseñas', icon: Star },
   { id: 'aromas', label: 'Catálogo de aromas', breadcrumb: 'Panel / Aromas', icon: Droplets },
@@ -128,10 +133,20 @@ export function AdminDashboard({
     setOrdersLoading(true);
     setReviewsLoading(true);
     setCollaboratorsLoading(true);
+    let ordersTracked = false;
+    let reviewsTracked = false;
+    let collabsTracked = false;
+    let promosTracked = false;
+
     const unsubOrders = subscribeOrders(
       (list) => {
         setOrders(list);
         setOrdersLoading(false);
+        if (!ordersTracked) {
+          ordersTracked = true;
+          const n = Math.max(1, list.length);
+          trackClientOperation({ readsFromAdmin: n, estFirestoreReads: n });
+        }
       },
       () => {
         setOrdersLoading(false);
@@ -141,6 +156,11 @@ export function AdminDashboard({
       (list) => {
         setReviews(list);
         setReviewsLoading(false);
+        if (!reviewsTracked) {
+          reviewsTracked = true;
+          const n = Math.max(1, list.length);
+          trackClientOperation({ readsFromAdmin: n, estFirestoreReads: n });
+        }
       },
       () => {
         setReviewsLoading(false);
@@ -150,6 +170,11 @@ export function AdminDashboard({
       (list) => {
         setCollaborators(list);
         setCollaboratorsLoading(false);
+        if (!collabsTracked) {
+          collabsTracked = true;
+          const n = Math.max(1, list.length);
+          trackClientOperation({ readsFromAdmin: n, estFirestoreReads: n });
+        }
       },
       () => {
         setCollaboratorsLoading(false);
@@ -157,6 +182,11 @@ export function AdminDashboard({
     );
     const unsubPromoCodes = subscribePromoCodes((list) => {
       setPromoCodes(list);
+      if (!promosTracked) {
+        promosTracked = true;
+        const n = Math.max(1, list.length);
+        trackClientOperation({ readsFromAdmin: n, estFirestoreReads: n });
+      }
     });
     return () => {
       unsubOrders();
@@ -540,6 +570,10 @@ export function AdminDashboard({
               loading={ordersLoading}
               onNotify={onNotify}
             />
+          )}
+
+          {section === 'telemetry' && (
+            <TelemetryModule aromas={aromas} onNotify={onNotify} />
           )}
 
           {section === 'collaborators' && (

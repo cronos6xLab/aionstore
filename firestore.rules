@@ -579,5 +579,150 @@ service cloud.firestore {
       allow update: if false;
       allow delete: if isValidId(adminId) && isAdmin();
     }
+
+    // -------------------------------------------------------------------------
+    // Daily Site Traffic & Firebase Telemetry (Zero PII, Admin-Only Reads)
+    // -------------------------------------------------------------------------
+    function isValidTelemetryDateId(id) {
+      return id is string
+        && id.matches('^20[2-9][0-9]-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidTelemetryCounter(v) {
+      return v is int && v >= 0 && v <= 10000000;
+    }
+
+    function isTelemetryDelta(incVal, extVal, maxDelta) {
+      return incVal is int
+        && extVal is int
+        && incVal >= extVal
+        && (incVal - extVal) <= maxDelta;
+    }
+
+    function isValidTelemetryDoc(data) {
+      return data.keys().hasAll([
+          'dateKey', 'visits', 'uniqueVisitors',
+          'pageViewsInicio', 'pageViewsPerfumes', 'pageViewsBodyCare',
+          'pageViewsReviews', 'pageViewsCollab', 'pageViewsAdmin',
+          'aromaSearches', 'aromaCacheHits',
+          'apiCatalogMediaCalls', 'apiCatalogAromasCalls',
+          'apiCollabLoginCalls', 'apiCheckoutCalls',
+          'ordersCreated', 'reviewsSubmitted', 'rateLimitBlocks',
+          'estFirestoreReads', 'estFirestoreWrites',
+          'readsFromMedia', 'readsFromAromas', 'readsFromAdmin',
+          'readsFromCollab', 'readsFromOrdersAndCoupons',
+          'readsSavedByCache', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'dateKey', 'visits', 'uniqueVisitors',
+          'pageViewsInicio', 'pageViewsPerfumes', 'pageViewsBodyCare',
+          'pageViewsReviews', 'pageViewsCollab', 'pageViewsAdmin',
+          'aromaSearches', 'aromaCacheHits',
+          'apiCatalogMediaCalls', 'apiCatalogAromasCalls',
+          'apiCollabLoginCalls', 'apiCheckoutCalls',
+          'ordersCreated', 'reviewsSubmitted', 'rateLimitBlocks',
+          'estFirestoreReads', 'estFirestoreWrites',
+          'readsFromMedia', 'readsFromAromas', 'readsFromAdmin',
+          'readsFromCollab', 'readsFromOrdersAndCoupons',
+          'readsSavedByCache', 'updatedAt'
+        ])
+        && isValidTelemetryDateId(data.dateKey)
+        && isValidTelemetryCounter(data.visits)
+        && isValidTelemetryCounter(data.uniqueVisitors)
+        && isValidTelemetryCounter(data.pageViewsInicio)
+        && isValidTelemetryCounter(data.pageViewsPerfumes)
+        && isValidTelemetryCounter(data.pageViewsBodyCare)
+        && isValidTelemetryCounter(data.pageViewsReviews)
+        && isValidTelemetryCounter(data.pageViewsCollab)
+        && isValidTelemetryCounter(data.pageViewsAdmin)
+        && isValidTelemetryCounter(data.aromaSearches)
+        && isValidTelemetryCounter(data.aromaCacheHits)
+        && isValidTelemetryCounter(data.apiCatalogMediaCalls)
+        && isValidTelemetryCounter(data.apiCatalogAromasCalls)
+        && isValidTelemetryCounter(data.apiCollabLoginCalls)
+        && isValidTelemetryCounter(data.apiCheckoutCalls)
+        && isValidTelemetryCounter(data.ordersCreated)
+        && isValidTelemetryCounter(data.reviewsSubmitted)
+        && isValidTelemetryCounter(data.rateLimitBlocks)
+        && isValidTelemetryCounter(data.estFirestoreReads)
+        && isValidTelemetryCounter(data.estFirestoreWrites)
+        && isValidTelemetryCounter(data.readsFromMedia)
+        && isValidTelemetryCounter(data.readsFromAromas)
+        && isValidTelemetryCounter(data.readsFromAdmin)
+        && isValidTelemetryCounter(data.readsFromCollab)
+        && isValidTelemetryCounter(data.readsFromOrdersAndCoupons)
+        && isValidTelemetryCounter(data.readsSavedByCache)
+        && data.updatedAt == request.time;
+    }
+
+    function isBoundedInitialTelemetry(data) {
+      return data.visits <= 25
+        && data.uniqueVisitors <= 25
+        && data.pageViewsInicio <= 100
+        && data.pageViewsPerfumes <= 100
+        && data.pageViewsBodyCare <= 100
+        && data.pageViewsReviews <= 100
+        && data.pageViewsCollab <= 50
+        && data.pageViewsAdmin <= 50
+        && data.aromaSearches <= 250
+        && data.aromaCacheHits <= 250
+        && data.apiCatalogMediaCalls <= 100
+        && data.apiCatalogAromasCalls <= 250
+        && data.apiCollabLoginCalls <= 50
+        && data.apiCheckoutCalls <= 50
+        && data.ordersCreated <= 25
+        && data.reviewsSubmitted <= 25
+        && data.rateLimitBlocks <= 250
+        && data.estFirestoreReads <= 15000
+        && data.estFirestoreWrites <= 500
+        && data.readsFromMedia <= 2500
+        && data.readsFromAromas <= 10000
+        && data.readsFromAdmin <= 5000
+        && data.readsFromCollab <= 1000
+        && data.readsFromOrdersAndCoupons <= 1000
+        && data.readsSavedByCache <= 50000;
+    }
+
+    function isMonotonicBoundedTelemetryUpdate(inc, ext) {
+      return isTelemetryDelta(inc.visits, ext.visits, 25)
+        && isTelemetryDelta(inc.uniqueVisitors, ext.uniqueVisitors, 25)
+        && isTelemetryDelta(inc.pageViewsInicio, ext.pageViewsInicio, 100)
+        && isTelemetryDelta(inc.pageViewsPerfumes, ext.pageViewsPerfumes, 100)
+        && isTelemetryDelta(inc.pageViewsBodyCare, ext.pageViewsBodyCare, 100)
+        && isTelemetryDelta(inc.pageViewsReviews, ext.pageViewsReviews, 100)
+        && isTelemetryDelta(inc.pageViewsCollab, ext.pageViewsCollab, 50)
+        && isTelemetryDelta(inc.pageViewsAdmin, ext.pageViewsAdmin, 50)
+        && isTelemetryDelta(inc.aromaSearches, ext.aromaSearches, 250)
+        && isTelemetryDelta(inc.aromaCacheHits, ext.aromaCacheHits, 250)
+        && isTelemetryDelta(inc.apiCatalogMediaCalls, ext.apiCatalogMediaCalls, 100)
+        && isTelemetryDelta(inc.apiCatalogAromasCalls, ext.apiCatalogAromasCalls, 250)
+        && isTelemetryDelta(inc.apiCollabLoginCalls, ext.apiCollabLoginCalls, 50)
+        && isTelemetryDelta(inc.apiCheckoutCalls, ext.apiCheckoutCalls, 50)
+        && isTelemetryDelta(inc.ordersCreated, ext.ordersCreated, 25)
+        && isTelemetryDelta(inc.reviewsSubmitted, ext.reviewsSubmitted, 25)
+        && isTelemetryDelta(inc.rateLimitBlocks, ext.rateLimitBlocks, 250)
+        && isTelemetryDelta(inc.estFirestoreReads, ext.estFirestoreReads, 15000)
+        && isTelemetryDelta(inc.estFirestoreWrites, ext.estFirestoreWrites, 500)
+        && isTelemetryDelta(inc.readsFromMedia, ext.readsFromMedia, 2500)
+        && isTelemetryDelta(inc.readsFromAromas, ext.readsFromAromas, 10000)
+        && isTelemetryDelta(inc.readsFromAdmin, ext.readsFromAdmin, 5000)
+        && isTelemetryDelta(inc.readsFromCollab, ext.readsFromCollab, 1000)
+        && isTelemetryDelta(inc.readsFromOrdersAndCoupons, ext.readsFromOrdersAndCoupons, 1000)
+        && isTelemetryDelta(inc.readsSavedByCache, ext.readsSavedByCache, 50000);
+    }
+
+    match /siteTelemetry/{dateKey} {
+      allow get: if isValidTelemetryDateId(dateKey) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidTelemetryDateId(dateKey)
+        && isValidTelemetryDoc(incoming())
+        && incoming().dateKey == dateKey
+        && (isAdmin() || isBoundedInitialTelemetry(incoming()));
+      allow update: if isValidTelemetryDateId(dateKey)
+        && isValidTelemetryDoc(incoming())
+        && incoming().dateKey == existing().dateKey
+        && (isAdmin() || isMonotonicBoundedTelemetryUpdate(incoming(), existing()));
+      allow delete: if isValidTelemetryDateId(dateKey) && isAdmin();
+    }
   }
 }
