@@ -48,6 +48,11 @@ function parseUrl(req: VercelReq): URL {
 }
 
 function resolveRouteKey(req: VercelReq, url: URL): string {
+  const scope = (url.searchParams.get('__scope') || '').replace(/^\/+|\/+$/g, '');
+  const action = (url.searchParams.get('__action') || '').replace(/^\/+|\/+$/g, '');
+  if (scope && action) {
+    return `${scope}/${action}`;
+  }
   const fromQuery = url.searchParams.get('__route');
   if (fromQuery) {
     return fromQuery.replace(/^\/+|\/+$/g, '');
