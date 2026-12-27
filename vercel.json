@@ -69,6 +69,10 @@
   ],
   "rewrites": [
     {
+      "source": "/api/(?!stripe/webhook(?:/|$))(.*)",
+      "destination": "/api/router?__route=$1"
+    },
+    {
       "source": "/((?!api/).*)",
       "destination": "/index.html"
     }
