@@ -172,6 +172,7 @@ function aggregateDays(days: SiteTelemetryDay[]): SiteTelemetryDay {
 
 export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
   const [period, setPeriod] = useState<PeriodOption>(14);
+  const [selectedDateKey, setSelectedDateKey] = useState<string | null>(null);
   const [data, setData] = useState<AdminTelemetryPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -179,50 +180,49 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
   const [buildingSnapshot, setBuildingSnapshot] = useState(false);
   const [lastFetchedAt, setLastFetchedAt] = useState<number | null>(null);
 
-  const fetchTelemetry = useCallback(
-    async (daysCount: PeriodOption, silent = false) => {
-      if (silent) setRefreshing(true);
-      else setLoading(true);
-      setError('');
+  // Fetch up to 30 days ONCE (missing historical days cost 0 reads in Firestore batchGet)
+  // so switching between Hoy / 7d / 14d / 30d is instantaneous and costs 0 extra reads.
+  const fetchTelemetry = useCallback(async (silent = false) => {
+    if (silent) setRefreshing(true);
+    else setLoading(true);
+    setError('');
 
-      try {
-        const currentUser = auth.currentUser;
-        if (!currentUser) {
-          setError('Tu sesión de administrador expiró. Vuelve a iniciar sesión.');
-          return;
-        }
-        const token = await currentUser.getIdToken();
-        const resp = await fetch(`/api/admin/telemetry?days=${daysCount}`, {
-          method: 'GET',
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        });
-        const json = (await resp.json().catch(() => null)) as
-          | (AdminTelemetryPayload & { error?: string })
-          | null;
-
-        if (!resp.ok || !json || !Array.isArray(json.days)) {
-          setError(
-            json?.error || `No se pudo obtener la telemetría (HTTP ${resp.status}).`
-          );
-          return;
-        }
-        setData(json);
-        setLastFetchedAt(Date.now());
-      } catch {
-        setError('Error de conexión al consultar las métricas de tráfico y Firebase.');
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+    try {
+      const currentUser = auth.currentUser;
+      if (!currentUser) {
+        setError('Tu sesión de administrador expiró. Vuelve a iniciar sesión.');
+        return;
       }
-    },
-    []
-  );
+      const token = await currentUser.getIdToken();
+      const resp = await fetch('/api/admin/telemetry?days=30', {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      const json = (await resp.json().catch(() => null)) as
+        | (AdminTelemetryPayload & { error?: string })
+        | null;
+
+      if (!resp.ok || !json || !Array.isArray(json.days)) {
+        setError(
+          json?.error || `No se pudo obtener la telemetría (HTTP ${resp.status}).`
+        );
+        return;
+      }
+      setData(json);
+      setLastFetchedAt(Date.now());
+    } catch {
+      setError('Error de conexión al consultar las métricas de tráfico y Firebase.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
-    void fetchTelemetry(period, false);
-  }, [period, fetchTelemetry]);
+    void fetchTelemetry(false);
+  }, [fetchTelemetry]);
 
   const handleRebuildSnapshot = async () => {
     if (aromas.length === 0) {
@@ -236,7 +236,7 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
         onNotify(
           `Paquete compacto actualizado con ${aromas.length.toLocaleString('es-MX')} aromas.`
         );
-        await fetchTelemetry(period, true);
+        await fetchTelemetry(true);
       } else {
         onNotify('No se pudo actualizar el paquete compacto. Intenta de nuevo.');
       }
@@ -252,20 +252,64 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
     );
   }, [data]);
 
+  // Instant in-memory period slicing (0ms, 0 Firestore reads)
+  const periodDays = useMemo(() => {
+    if (!data) return [];
+    return data.days.slice(0, period);
+  }, [data, period]);
+
+  const activeDays = useMemo(() => {
+    if (!selectedDateKey) return periodDays;
+    const match = periodDays.find((d) => d.dateKey === selectedDateKey);
+    return match ? [match] : periodDays;
+  }, [periodDays, selectedDateKey]);
+
+  const daysWithDataInRange = useMemo(() => {
+    return periodDays.filter(
+      (d) =>
+        d.visits > 0 ||
+        d.uniqueVisitors > 0 ||
+        d.estFirestoreReads > 0 ||
+        d.estFirestoreWrites > 0 ||
+        sumProcesses(d) > 0 ||
+        sumPageViews(d) > 0
+    );
+  }, [periodDays]);
+
   const totals = useMemo(() => {
-    if (!data) return null;
-    return aggregateDays(data.days);
-  }, [data]);
+    if (!data || activeDays.length === 0) return null;
+    return aggregateDays(activeDays);
+  }, [data, activeDays]);
 
   const chartDays = useMemo(() => {
-    if (!data) return [];
     // Chronological order left -> right for chart
-    return [...data.days].reverse();
-  }, [data]);
+    return [...periodDays].reverse();
+  }, [periodDays]);
 
   const maxChartReads = useMemo(() => {
     return Math.max(100, ...chartDays.map((d) => d.estFirestoreReads));
   }, [chartDays]);
+
+  const activeRangeLabel = useMemo(() => {
+    if (selectedDateKey) {
+      return `Día ${selectedDateKey}`;
+    }
+    if (period === 1) {
+      return `Hoy (${formatDateShort(periodDays[0]?.dateKey || data?.todayDateKey || '')})`;
+    }
+    const newest = periodDays[0]?.dateKey;
+    const oldest = periodDays[periodDays.length - 1]?.dateKey;
+    if (oldest && newest) {
+      return `Últimos ${period} días (${formatDateShort(oldest)} – ${formatDateShort(newest)})`;
+    }
+    return `Últimos ${period} días`;
+  }, [selectedDateKey, period, periodDays, data?.todayDateKey]);
+
+  const activeShortBadge = selectedDateKey
+    ? formatDateShort(selectedDateKey)
+    : period === 1
+    ? 'Hoy'
+    : `${period} días`;
 
   const firebaseConsoleUrl = data?.projectId
     ? `https://console.firebase.google.com/project/${encodeURIComponent(
@@ -390,9 +434,12 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
               <button
                 key={opt}
                 type="button"
-                onClick={() => setPeriod(opt)}
+                onClick={() => {
+                  setPeriod(opt);
+                  setSelectedDateKey(null);
+                }}
                 className={`px-3 py-1.5 text-xs font-medium rounded-[6px] transition-colors cursor-pointer ${
-                  period === opt
+                  period === opt && !selectedDateKey
                     ? 'bg-[#131316] text-white'
                     : 'text-[#5e5f6e] hover:text-[#131316]'
                 }`}
@@ -405,11 +452,11 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
           <button
             type="button"
             disabled={refreshing}
-            onClick={() => void fetchTelemetry(period, true)}
+            onClick={() => void fetchTelemetry(true)}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-[#d9d9de] rounded-[8px] text-xs font-medium text-[#131316] hover:bg-[#f7f7f8] disabled:opacity-50 cursor-pointer transition-colors"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-            Actualizar
+            {refreshing ? 'Actualizando...' : 'Actualizar'}
           </button>
 
           <a
@@ -575,13 +622,47 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
         </div>
       )}
 
+      {/* Active Filter Context Bar */}
+      {data && (
+        <div className="bg-white border border-[#d9d9de] rounded-[12px] px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-semibold text-[#131316]">
+              Filtro activo: {activeRangeLabel}
+            </span>
+            <span className="font-mono text-[11px] text-[#5e5f6e]">
+              · {daysWithDataInRange.length} de {periodDays.length}{' '}
+              {periodDays.length === 1 ? 'día' : 'días'} con actividad registrada
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {selectedDateKey ? (
+              <button
+                type="button"
+                onClick={() => setSelectedDateKey(null)}
+                className="text-xs font-medium text-[#6c47ff] hover:underline cursor-pointer"
+              >
+                Volver al rango ({period === 1 ? 'Hoy' : `${period} días`})
+              </button>
+            ) : period > 1 && daysWithDataInRange.length <= 1 ? (
+              <span className="text-[11px] text-[#5e5f6e]">
+                Los días anteriores al inicio del monitoreo aparecen en 0 hasta acumular historial.
+              </span>
+            ) : (
+              <span className="text-[11px] text-[#5e5f6e]">
+                Haz clic en cualquier día de la gráfica o tabla para inspeccionarlo.
+              </span>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 4 Obsidian KPI Cards for Selected Period */}
       {totals && (
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white border border-white/10">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#9394a1]">
-                Personas que entraron
+                Personas que entraron · {activeShortBadge}
               </span>
               <Users className="w-4 h-4 text-[#5de3ff]" />
             </div>
@@ -597,7 +678,7 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
           <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white border border-white/10">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#9394a1]">
-                Procesos ejecutados
+                Procesos ejecutados · {activeShortBadge}
               </span>
               <Zap className="w-4 h-4 text-[#5de3ff]" />
             </div>
@@ -613,7 +694,7 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
           <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white border border-white/10">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#9394a1]">
-                Lecturas Firebase est.
+                Lecturas Firebase est. · {activeShortBadge}
               </span>
               <Database className="w-4 h-4 text-[#5de3ff]" />
             </div>
@@ -623,9 +704,9 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
             <div className="text-[11px] text-[#9394a1] mt-2 flex items-center justify-between font-mono">
               <span>{formatNum(totals.estFirestoreWrites)} escrituras</span>
               <span>
-                {period === 1
+                {activeDays.length === 1
                   ? `${((periodReads / readQuota) * 100).toFixed(1)}% cuota`
-                  : `~${formatNum(periodReads / period)}/día`}
+                  : `~${formatNum(periodReads / activeDays.length)}/día`}
               </span>
             </div>
           </div>
@@ -633,7 +714,7 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
           <div className="bg-[#212126] bg-clerk-dark-radial rounded-[16px] shadow-clerk-dark p-5 text-white border border-white/10">
             <div className="flex items-center justify-between">
               <span className="text-xs font-medium text-[#9394a1]">
-                Lecturas ahorradas (caché)
+                Lecturas ahorradas · {activeShortBadge}
               </span>
               <Sparkles className="w-4 h-4 text-[#5de3ff]" />
             </div>
@@ -846,10 +927,21 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
                     (day.uniqueVisitors / maxVis) * 100
                   );
                   const isToday = day.dateKey === data.todayDateKey;
+                  const isSelected = selectedDateKey === day.dateKey;
                   return (
-                    <div
+                    <button
+                      type="button"
                       key={day.dateKey}
-                      className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 group relative"
+                      onClick={() =>
+                        setSelectedDateKey((prev) =>
+                          prev === day.dateKey ? null : day.dateKey
+                        )
+                      }
+                      className={`flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 rounded-[6px] px-0.5 py-1 transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[#6c47ff]/12 ring-1 ring-[#6c47ff]/40'
+                          : 'hover:bg-white'
+                      }`}
                       title={`${day.dateKey} · ${formatNum(day.uniqueVisitors)} visitantes · ${formatNum(sumProcesses(day))} procesos · ${formatNum(day.estFirestoreReads)} lecturas · ${formatNum(day.readsSavedByCache)} ahorradas`}
                     >
                       <div className="w-full flex items-end justify-center gap-0.5 h-32">
@@ -876,14 +968,16 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
                       </div>
                       <span
                         className={`text-[10px] font-mono truncate max-w-full ${
-                          isToday ? 'text-[#6c47ff] font-semibold' : 'text-[#7a7b8a]'
+                          isSelected || isToday
+                            ? 'text-[#6c47ff] font-semibold'
+                            : 'text-[#7a7b8a]'
                         }`}
                       >
                         {chartDays.length <= 14
                           ? formatDateShort(day.dateKey)
                           : day.dateKey.slice(8)}
                       </span>
-                    </div>
+                    </button>
                   );
                 })}
               </div>
@@ -907,20 +1001,37 @@ export function TelemetryModule({ aromas, onNotify }: TelemetryModuleProps) {
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#f0f0f4] text-xs">
-                {data.days.map((day) => {
+                {periodDays.map((day) => {
                   const pct = (day.estFirestoreReads / readQuota) * 100;
                   const netSearches = Math.max(0, day.aromaSearches - day.aromaCacheHits);
                   const isToday = day.dateKey === data.todayDateKey;
+                  const isSelected = selectedDateKey === day.dateKey;
                   return (
                     <tr
                       key={day.dateKey}
-                      className={isToday ? 'bg-[#6c47ff]/[0.04]' : 'hover:bg-[#f7f7f8]'}
+                      onClick={() =>
+                        setSelectedDateKey((prev) =>
+                          prev === day.dateKey ? null : day.dateKey
+                        )
+                      }
+                      className={`cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-[#6c47ff]/10'
+                          : isToday
+                          ? 'bg-[#6c47ff]/[0.04] hover:bg-[#6c47ff]/[0.08]'
+                          : 'hover:bg-[#f7f7f8]'
+                      }`}
                     >
                       <td className="py-2.5 pr-3 font-mono text-[#131316] whitespace-nowrap">
                         {day.dateKey}
                         {isToday && (
                           <span className="ml-2 text-[10px] font-sans font-semibold text-[#6c47ff] bg-[#6c47ff]/10 px-1.5 py-0.5 rounded-[4px]">
                             Hoy
+                          </span>
+                        )}
+                        {isSelected && (
+                          <span className="ml-1.5 text-[10px] font-sans font-semibold text-[#131316] bg-[#e5e5ea] px-1.5 py-0.5 rounded-[4px]">
+                            Filtrado
                           </span>
                         )}
                       </td>
